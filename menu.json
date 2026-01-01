@@ -1,0 +1,46 @@
+{
+  "menu_items": {
+    "goat_soup": {
+      "name": "Goat Meat Pepper Soup",
+      "price": 3000,
+      "code": "goat_soup"
+    },
+    "chef_sandwich": {
+      "name": "Chef's Sandwich (Deluxe)",
+      "price": 3000,
+      "code": "chef_sandwich"
+    },
+    "small_chops": {
+      "name": "Small Chops",
+      "price": 2000,
+      "code": "small_chops"
+    },
+    "suya": {
+      "name": "Suya",
+      "price": 700,
+      "code": "suya"
+    },
+    "sweet_potato": {
+      "name": "Sweet Potato & Sauce",
+      "price": 1800,
+      "code": "sweet_potato"
+    },
+    "catfish_soup": {
+      "name": "Catfish Pepper Soup",
+      "price": 2500,
+      "code": "catfish_soup"
+    },
+    "shawarma": {
+      "name": "Shawarma",
+      "price": 2100,
+      "code": "shawarma"
+    },
+    "yamarita": {
+      "name": "Yamarita",
+      "price": 1800,
+      "code": "yamarita"
+    }
+  },
+  "last_updated": "2026-01-01 19:01:13",
+  "version": 1
+}
