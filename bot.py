@@ -8,6 +8,14 @@ import telegram
 import sqlite3
 import threading
 import datetime
+# Handle imghdr deprecation in Python 3.13
+try:
+    import imghdr
+except ImportError:
+    # imghdr removed in Python 3.13, Pillow will handle it
+    imghdr = None
+    import PIL
+    print("✅ Using Pillow instead of imghdr")
 from telegram.helpers import escape_markdown
 from pathlib import Path
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup
@@ -5511,4 +5519,5 @@ if __name__ == '__main__':
     except Exception as e:
         print(f"❌ Bot crashed: {e}")
         import traceback
+
         traceback.print_exc()
