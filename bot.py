@@ -266,12 +266,11 @@ FOOD_ITEMS = menu_manager.get_menu()
 
 # ===== SQLITE DATABASE =====
 # Update DB_FILE path for Render persistent storage
+# Update DB_FILE path for Render
 if os.environ.get('RENDER'):
-    # On Render, use persistent storage
-    DB_DIR = Path("/var/data")
-    DB_DIR.mkdir(exist_ok=True)
-    DB_FILE = str(DB_DIR / "zionbites.db")
-    print(f"✅ Using Render persistent storage: {DB_FILE}")
+    # On Render, use the project directory (no special permissions needed)
+    DB_FILE = "zionbites.db"
+    print(f"✅ Using project directory for database: {DB_FILE}")
 else:
     # Local development
     DB_FILE = "zionbites.db"
@@ -426,11 +425,10 @@ def migrate_database():
 def get_db_connection():
     """Get a database connection with proper timeout and settings."""
     try:
-        # Ensure directory exists
-        db_dir = os.path.dirname(DB_FILE)
-        if db_dir and not os.path.exists(db_dir):
-            os.makedirs(db_dir, exist_ok=True)
-            
+        # Ensure the database file exists in current directory
+        if not os.path.exists(DB_FILE):
+            print(f"Creating new database file: {DB_FILE}")
+        
         conn = sqlite3.connect(DB_FILE, timeout=10.0)
         conn.row_factory = sqlite3.Row
         conn.execute('PRAGMA journal_mode=WAL')
@@ -439,7 +437,14 @@ def get_db_connection():
         logger.error(f"Error creating database connection: {e}")
         logger.error(f"DB_FILE path: {DB_FILE}")
         logger.error(f"Current directory: {os.getcwd()}")
-        raise
+        # Try one more time with a simpler path
+        try:
+            conn = sqlite3.connect("zionbites.db", timeout=10.0)
+            conn.row_factory = sqlite3.Row
+            return conn
+        except Exception as e2:
+            logger.error(f"Final database error: {e2}")
+            raise
     
 # ===== HELPER FUNCTIONS =====
 def generate_order_id():
@@ -5595,6 +5600,7 @@ if __name__ == '__main__':
         traceback.print_exc()
 
         traceback.print_exc()
+
 
 
 
