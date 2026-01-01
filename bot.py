@@ -19,7 +19,8 @@ except ImportError:
 from telegram.helpers import escape_markdown
 from pathlib import Path
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup
-from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters
+from telegram.ext import ContextTypes
 from telegram import BotCommand, BotCommandScopeChat
 from dotenv import load_dotenv
 
@@ -5521,3 +5522,4 @@ if __name__ == '__main__':
         import traceback
 
         traceback.print_exc()
+
