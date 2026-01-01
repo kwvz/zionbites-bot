@@ -1,3 +1,31 @@
+
+# ===== MONKEY PATCH FOR IMGHDR =====
+import sys
+
+# Create minimal imghdr for python-telegram-bot v13.15
+class FakeImghdr:
+    @staticmethod
+    def what(file, h=None):
+        # Simple file type detection
+        if hasattr(file, 'name'):
+            name = file.name.lower()
+        else:
+            name = str(file).lower()
+        
+        if name.endswith(('.jpg', '.jpeg')):
+            return 'jpeg'
+        elif name.endswith('.png'):
+            return 'png'
+        elif name.endswith('.gif'):
+            return 'gif'
+        return None
+
+# Replace imghdr before telegram imports it
+if 'imghdr' not in sys.modules:
+    sys.modules['imghdr'] = FakeImghdr()
+# ===== END MONKEY PATCH =====
+
+# Now import everything else
 import os
 import logging
 import requests
@@ -11,10 +39,11 @@ import datetime
 from telegram.helpers import escape_markdown
 from pathlib import Path
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup
-from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters
-from telegram.ext import ContextTypes
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
 from telegram import BotCommand, BotCommandScopeChat
 from dotenv import load_dotenv
+
+# ... rest of your existing bot.py code
 
 # Load environment variables
 load_dotenv()
@@ -5328,15 +5357,16 @@ def main():
     print("✅ Bot starting...")
     
     # Build the application with timeout settings
-    app = Application.builder() \
-        .token(TELEGRAM_TOKEN) \
-        .post_init(post_init) \
-        .read_timeout(30) \
-        .write_timeout(30) \
-        .connect_timeout(30) \
-        .pool_timeout(30) \
-        .concurrent_updates(True) \
-        .build()
+     app = Application.builder() \
+         .token(TELEGRAM_TOKEN) \
+         .read_timeout(30) \
+         .write_timeout(30) \
+         .connect_timeout(30) \
+         .pool_timeout(30) \
+         .build()
+    
+# Call post_init separately
+    await post_init(app)
     
     # Add error handler
     app.add_error_handler(error_handler)
@@ -5514,5 +5544,6 @@ if __name__ == '__main__':
         import traceback
 
         traceback.print_exc()
+
 
 
