@@ -5301,19 +5301,6 @@ def main():
     print(f"✅ Public URL: {os.environ.get('RAILWAY_PUBLIC_DOMAIN', 'Not set')}")
     print(f"✅ PORT: {os.environ.get('PORT', '8080')}")
     
-    # Start health check server if on Railway
-    if os.environ.get('RAILWAY_ENVIRONMENT'):
-        try:
-            from health_check import start_health_check_server
-            port = int(os.environ.get('PORT', 8080))
-            start_health_check_server(port)
-            print(f"✅ Health check server started on port {port}")
-        except ImportError:
-            print("⚠️ Health check server not available")
-        except Exception as e:
-            print(f"⚠️ Health check server error: {e}")
-    
-    # Rest of your main function continues...    
     # Check environment variables
     if not TELEGRAM_TOKEN:
         print("❌ CRITICAL ERROR: TELEGRAM_TOKEN not found!")
@@ -5357,16 +5344,14 @@ def main():
     print("✅ Bot starting...")
     
     # Build the application with timeout settings
-     app = Application.builder() \
-         .token(TELEGRAM_TOKEN) \
-         .read_timeout(30) \
-         .write_timeout(30) \
-         .connect_timeout(30) \
-         .pool_timeout(30) \
-         .build()
-    
-# Call post_init separately
-    await post_init(app)
+    app = Application.builder() \
+        .token(TELEGRAM_TOKEN) \
+        .read_timeout(30) \
+        .write_timeout(30) \
+        .connect_timeout(30) \
+        .pool_timeout(30) \
+        .concurrent_updates(True) \
+        .build()
     
     # Add error handler
     app.add_error_handler(error_handler)
@@ -5396,6 +5381,7 @@ def main():
     app.add_handler(CommandHandler("chatid", get_chat_id))
     app.add_handler(CommandHandler("test_group", test_group_send))
     app.add_handler(CommandHandler("debug_api", debug_flutterwave_api))
+    
     # Menu and cart handlers
     app.add_handler(CallbackQueryHandler(menu_callback, pattern='^menu$'))
     app.add_handler(CallbackQueryHandler(view_cart, pattern='^view_cart$'))
@@ -5438,10 +5424,6 @@ def main():
     # Payment handlers
     app.add_handler(CallbackQueryHandler(check_status, pattern='^check_status$'))
     
-    # Cancel order handlers (ADD THESE)
-    app.add_handler(CallbackQueryHandler(cancel_order, pattern='^cancel_order_'))
-    app.add_handler(CallbackQueryHandler(confirm_cancel_order, pattern='^confirm_cancel_'))
-    
     # Admin status update handlers
     app.add_handler(CallbackQueryHandler(handle_admin_status_update, pattern='^admin_status_'))
     
@@ -5469,6 +5451,10 @@ def main():
     app.add_handler(CallbackQueryHandler(admin_delete_item_confirm, pattern='^admin_delete_'))
     app.add_handler(CallbackQueryHandler(admin_confirm_delete, pattern='^admin_confirm_delete_'))
     app.add_handler(CallbackQueryHandler(admin_back, pattern='^admin_back$'))
+    
+    # Cancel order handlers
+    app.add_handler(CallbackQueryHandler(cancel_order, pattern='^cancel_order_'))
+    app.add_handler(CallbackQueryHandler(confirm_cancel_order, pattern='^confirm_cancel_'))
     
     # One message handler for everything
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
@@ -5526,15 +5512,35 @@ def main():
             print(f"❌ Unexpected error: {e}")
             break
 
-# At the very end of bot.py, after all your code
 if __name__ == '__main__':
-    # This will be executed when running directly
+    # For Render.com - start web server and bot
     import threading
+    import os
     
-    # Start bot in main thread
-    print("🚀 Starting ZionBites Bot...")
+    def start_web_server():
+        try:
+            from flask import Flask
+            app = Flask(__name__)
+            
+            @app.route('/')
+            def home():
+                return '🦁 ZionBites Bot Running'
+            
+            @app.route('/health')
+            def health():
+                return {'status': 'healthy'}
+            
+            port = int(os.environ.get('PORT', 10000))
+            app.run(host='0.0.0.0', port=port, debug=False, threaded=True)
+        except Exception as e:
+            print(f"⚠️ Web server failed: {e}")
     
-    # Import and run the main function
+    # Start web server in background thread
+    web_thread = threading.Thread(target=start_web_server, daemon=True)
+    web_thread.start()
+    print(f"✅ Web server started on port {os.environ.get('PORT', 10000)}")
+    
+    # Start bot
     try:
         main()
     except KeyboardInterrupt:
@@ -5542,8 +5548,10 @@ if __name__ == '__main__':
     except Exception as e:
         print(f"❌ Bot crashed: {e}")
         import traceback
+        traceback.print_exc()
 
         traceback.print_exc()
+
 
 
 
