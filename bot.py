@@ -5611,7 +5611,7 @@ def setup_handlers(app: Application):
     # ... add all your other callback handlers ...
 
 # ===== REPLACE YOUR main() FUNCTION WITH THIS =====
-async def main():
+def main():
     """Start the bot with SQLite database."""
     print("=" * 60)
     print("🦁 ZIONBITES BOT - PRODUCTION DEPLOYMENT")
@@ -5842,3 +5842,4 @@ if __name__ == '__main__':
         print(f"❌ Bot crashed: {e}")
         import traceback
         traceback.print_exc()
+
