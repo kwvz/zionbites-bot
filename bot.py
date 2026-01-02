@@ -144,6 +144,16 @@ FLUTTERWAVE_PUBLIC_KEY = os.environ.get('FLUTTERWAVE_PUBLIC_KEY')
 ALLOWED_DOMAIN = "@lmu.edu.ng"
 DELIVERY_FEE = 5  # ₦500 delivery fee
 
+# ==== ORDER CONTROL SYSTEM ====
+# Global variable to control if orders are allowed
+ORDERS_PAUSED = False
+PAUSE_MESSAGE = "⏸️ *Ordering is temporarily paused*\n\nWe're currently not accepting new orders. Please check back later!\n\nYou can still:\n• View menu\n• Check your orders\n• Contact support"
+
+# Function to check if orders are allowed
+def is_ordering_allowed():
+    """Check if users can place new orders."""
+    return not ORDERS_PAUSED
+
 # Database lock for thread safety
 db_lock = threading.Lock()
 
@@ -1238,6 +1248,7 @@ async def female_halls(update: Update, context: ContextTypes.DEFAULT_TYPE):
         parse_mode='Markdown'
     )
 
+# Find the function that handles hall selection (around line 1100-1200)
 async def select_block(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Show block selection after hall selection."""
     query = update.callback_query
@@ -1249,7 +1260,7 @@ async def select_block(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.edit_message_text("❌ Invalid selection.")
         return
     
-    hall_name = callback_data[5:]
+    hall_name = callback_data[5:]  # Remove 'hall_'
     context.user_data['selected_hall'] = hall_name
     
     keyboard = []
@@ -1260,7 +1271,14 @@ async def select_block(update: Update, context: ContextTypes.DEFAULT_TYPE):
             keyboard.append(row)
             row = []
     
-    keyboard.append([InlineKeyboardButton("⬅️ Back", callback_data=f'back_to_{"male" if hall_name in MALE_HALLS else "female"}_halls')])
+    # FIX: Make sure the back button callback is correct
+    # Check if hall is in male or female halls
+    if hall_name in MALE_HALLS:
+        back_callback = 'male_halls'
+    else:
+        back_callback = 'female_halls'
+    
+    keyboard.append([InlineKeyboardButton("⬅️ Back", callback_data=back_callback)])
     
     await query.edit_message_text(
         f"📍 *Hall Selected: {hall_name} Hall*\n\n"
@@ -1269,7 +1287,6 @@ async def select_block(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode='Markdown'
     )
-
 async def select_floor(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Show floor selection after block selection."""
     query = update.callback_query
@@ -5116,7 +5133,93 @@ async def admin_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message += f"\n*Total:* {len(ADMIN_IDS)} command admins, {len(NOTIFICATION_ADMINS)} notification admins"
     
     await update.message.reply_text(message, parse_mode='Markdown')
+    
+# ===== ORDER CONTROL ADMIN COMMANDS =====
+async def pause_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Admin command to pause all new orders."""
+    global ORDERS_PAUSED
+    
+    user_id = update.message.from_user.id
+    
+    if not is_command_admin(user_id):
+        await update.message.reply_text("❌ Admin only command.")
+        return
+    
+    ORDERS_PAUSED = True
+    
+    # Log which admin paused orders
+    admin_name = update.message.from_user.username or update.message.from_user.first_name
+    pause_time = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    
+    logger.info(f"Orders paused by admin {admin_name} (ID: {user_id}) at {pause_time}")
+    
+    await update.message.reply_text(
+        f"⏸️ *ORDERS PAUSED*\n\n"
+        f"👤 Paused by: {admin_name}\n"
+        f"🕒 Time: {pause_time}\n\n"
+        f"*What's paused:*\n"
+        f"• New order checkout\n"
+        f"• Payment link generation\n"
+        f"• Order confirmation\n\n"
+        f"*What's still allowed:*\n"
+        f"• Viewing menu\n"
+        f"• Viewing cart\n"
+        f"• Checking order status\n"
+        f"• All admin functions\n\n"
+        f"Use /resume_orders to resume normal operations.",
+        parse_mode='Markdown'
+    )
 
+async def resume_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Admin command to resume orders."""
+    global ORDERS_PAUSED
+    
+    user_id = update.message.from_user.id
+    
+    if not is_command_admin(user_id):
+        await update.message.reply_text("❌ Admin only command.")
+        return
+    
+    ORDERS_PAUSED = False
+    
+    # Log which admin resumed orders
+    admin_name = update.message.from_user.username or update.message.from_user.first_name
+    resume_time = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    
+    logger.info(f"Orders resumed by admin {admin_name} (ID: {user_id}) at {resume_time}")
+    
+    await update.message.reply_text(
+        f"▶️ *ORDERS RESUMED*\n\n"
+        f"👤 Resumed by: {admin_name}\n"
+        f"🕒 Time: {resume_time}\n\n"
+        f"✅ *Normal operations restored*\n"
+        f"Users can now place new orders again.",
+        parse_mode='Markdown'
+    )
+
+async def check_orders_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Check if orders are paused or active."""
+    user_id = update.message.from_user.id
+    
+    if ORDERS_PAUSED:
+        status_text = "⏸️ *PAUSED* - No new orders allowed"
+        status_emoji = "⏸️"
+    else:
+        status_text = "▶️ *ACTIVE* - Orders are being accepted"
+        status_emoji = "▶️"
+    
+    message = f"{status_emoji} *ORDER SYSTEM STATUS*\n\n{status_text}\n\n"
+    
+    if is_command_admin(user_id):
+        message += "*Admin Controls:*\n"
+        message += "/pause_orders - Pause all new orders\n"
+        message += "/resume_orders - Resume normal operations\n"
+        message += "/orders_status - Check current status\n\n"
+        
+        # Show pause history if available
+        message += f"*Current State:* {'PAUSED' if ORDERS_PAUSED else 'ACTIVE'}"
+    
+    await update.message.reply_text(message, parse_mode='Markdown')
 async def test_notification(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Send a test notification to all notification admins."""
     if not is_command_admin(update.message.from_user.id):
@@ -5600,6 +5703,7 @@ if __name__ == '__main__':
         traceback.print_exc()
 
         traceback.print_exc()
+
 
 
 
