@@ -37,7 +37,7 @@ import threading
 from datetime import datetime
 from telegram.helpers import escape_markdown
 from pathlib import Path
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Bot
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
 from telegram import BotCommand, BotCommandScopeChat
 from dotenv import load_dotenv
@@ -460,7 +460,7 @@ def get_db_connection():
 # ===== HELPER FUNCTIONS =====
 def generate_order_id():
     """Generate consistent order ID."""
-    date_str = datetime.datetime.now().strftime('%Y%m%d')
+    date_str = datetime.strptime.strftime('%Y%m%d')
     random_part = uuid.uuid4().hex[:6].upper()
     return f"ZION-{date_str}-{random_part}"
 
@@ -795,7 +795,7 @@ def get_todays_orders():
         with db_lock:
             conn = get_db_connection()
             cursor = conn.cursor()
-            today = datetime.datetime.now().strftime('%Y-%m-%d')
+            today = datetime.now().strftime('%Y-%m-%d')
             cursor.execute('''
             SELECT * FROM orders 
             WHERE DATE(timestamp) = DATE(?)
@@ -853,11 +853,11 @@ async def update_delivery_status(context: ContextTypes.DEFAULT_TYPE, order_id, n
     if success:
         if new_status == 'in_delivery' and not order.get('delivery_start_time'):
             update_order_status(order_id, 'delivery_start_time', 
-                              datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
+                              datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
         
         if new_status == 'delivered' and not order.get('delivery_end_time'):
             update_order_status(order_id, 'delivery_end_time', 
-                              datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
+                              datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
         
         user_id = order.get('telegram_user_id')
         if user_id:
@@ -901,7 +901,7 @@ def generate_delivery_status_message(order, new_status, notes=""):
         message += f"📝 *Note:* {notes}\n"
     
     if new_status == 'delivered':
-        message += f"\n⏰ *Delivered at:* {datetime.datetime.now().strftime('%I:%M %p')}\n\n"
+        message += f"\n⏰ *Delivered at:* {datetime.now().strftime('%I:%M %p')}\n\n"
         message += "🌟 *How was your experience?*\n"
         message += "We'd love to hear your feedback!\n\n"
         message += "Tap '📝 My Orders' below to leave a review!"
@@ -1639,7 +1639,7 @@ async def admin_report(update: Update, context: ContextTypes.DEFAULT_TYPE):
     today_orders = get_todays_orders()
     
     report = "📊 ZIONBITES ADMIN REPORT\n\n"
-    report += f"📅 Date: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+    report += f"📅 Date: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
     report += f"📦 Total Orders: {total_orders}\n"
     report += f"💰 Total Revenue: ₦{total_revenue:,.2f}\n"
     report += f"🚚 Active Deliveries: {active_orders}\n"
@@ -1647,7 +1647,7 @@ async def admin_report(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     if today_orders:
         today_revenue = sum(order['total_amount'] for order in today_orders)
-        report += f"📈 Today's Stats ({datetime.datetime.now().strftime('%Y-%m-%d')}):\n"
+        report += f"📈 Today's Stats ({datetime.now().strftime('%Y-%m-%d')}):\n"
         report += f"• Orders: {len(today_orders)}\n"
         report += f"• Revenue: ₦{today_revenue:,.2f}\n\n"
     
@@ -3374,7 +3374,7 @@ async def handle_payment_callback(update: Update, context: ContextTypes.DEFAULT_
             
             order_data = {
                 'order_id': order_id,
-                'timestamp': datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
                 'telegram_user_id': update.message.from_user.id,
                 'telegram_username': update.message.from_user.username or update.message.from_user.first_name,
                 'customer_email': email,
@@ -3411,7 +3411,7 @@ async def handle_payment_callback(update: Update, context: ContextTypes.DEFAULT_
             update_order_status(order_id, 'payment_amount', amount)
             update_order_status(order_id, 'payment_method', 'Flutterwave')
             update_order_status(order_id, 'delivery_status', 'preparing')
-            update_order_status(order_id, 'notes', f'Payment confirmed at {datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}')
+            update_order_status(order_id, 'notes', f'Payment confirmed at {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}')
             
             # Use existing order data
             order_data = order
@@ -3727,7 +3727,7 @@ async def confirm_cancel_order(update: Update, context: ContextTypes.DEFAULT_TYP
             notification += f"👤 User: {order.get('telegram_username', 'N/A')}\n"
             notification += f"📧 Email: {order.get('customer_email', 'N/A')}\n"
             notification += f"💰 Amount: ₦{float(order.get('total_amount', 0)):,.2f}\n"
-            notification += f"🕒 Cancelled at: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+            notification += f"🕒 Cancelled at: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
             
             # Send to notification admins
             for admin_id in NOTIFICATION_ADMINS:
@@ -4485,7 +4485,7 @@ async def handle_email(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Save order to database FIRST (with pending payment)
     order_data = {
         'order_id': order_id,
-        'timestamp': datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
         'telegram_user_id': update.message.from_user.id,
         'telegram_username': update.message.from_user.username or update.message.from_user.first_name,
         'customer_email': email,
@@ -4691,7 +4691,7 @@ async def check_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
         order_data = {
             'order_id': order_id,
-            'timestamp': datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
             'telegram_user_id': query.from_user.id,
             'telegram_username': query.from_user.username or query.from_user.first_name,
             'customer_email': email,
@@ -5267,7 +5267,7 @@ async def pause_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     # Log which admin paused orders
     admin_name = update.message.from_user.username or update.message.from_user.first_name
-    pause_time = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    pause_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     
     logger.info(f"Orders paused by admin {admin_name} (ID: {user_id}) at {pause_time}")
     
@@ -5309,7 +5309,7 @@ async def resume_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     # Log which admin resumed orders
     admin_name = update.message.from_user.username or update.message.from_user.first_name
-    resume_time = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    resume_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     
     logger.info(f"Orders resumed by admin {admin_name} (ID: {user_id}) at {resume_time}")
     
@@ -5610,6 +5610,16 @@ def setup_handlers(app: Application):
 
 # ===== REPLACE YOUR main() FUNCTION WITH THIS =====
 def main():
+    """Main function to run the bot."""
+    # Force delete webhook before starting
+    try:
+        bot = Bot(token=TELEGRAM_TOKEN)
+        bot.delete_webhook()
+        print("✅ Webhook deleted")
+    except Exception as e:
+        print(f"⚠️ Could not delete webhook: {e}")
+    
+    # ... rest of your existing code ...
     """Start the bot with SQLite database."""
     print("=" * 60)
     print("🦁 ZIONBITES BOT - PRODUCTION DEPLOYMENT")
