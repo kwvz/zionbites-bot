@@ -1271,8 +1271,7 @@ async def select_block(update: Update, context: ContextTypes.DEFAULT_TYPE):
             keyboard.append(row)
             row = []
     
-    # FIX: Make sure the back button callback is correct
-    # Check if hall is in male or female halls
+    # Determine back button based on hall type
     if hall_name in MALE_HALLS:
         back_callback = 'male_halls'
     else:
@@ -4564,7 +4563,7 @@ async def handle_email(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     # Clear cart data
     context.user_data['selected_items'] = []
-    
+
 async def check_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Check Flutterwave payment status and update order record."""
     query = update.callback_query
@@ -5187,9 +5186,12 @@ async def pause_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     logger.info(f"Orders paused by admin {admin_name} (ID: {user_id}) at {pause_time}")
     
-    await update.message.reply_text(
+    # Escape special characters in admin_name
+    safe_admin_name = md(admin_name)
+    
+    message = (
         f"⏸️ *ORDERS PAUSED*\n\n"
-        f"👤 Paused by: {admin_name}\n"
+        f"👤 Paused by: {safe_admin_name}\n"
         f"🕒 Time: {pause_time}\n\n"
         f"*What's paused:*\n"
         f"• New order checkout\n"
@@ -5200,8 +5202,12 @@ async def pause_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"• Viewing cart\n"
         f"• Checking order status\n"
         f"• All admin functions\n\n"
-        f"Use /resume_orders to resume normal operations.",
-        parse_mode='Markdown'
+        f"Use /resume_orders to resume normal operations\\."
+    )
+    
+    await update.message.reply_text(
+        md(message),
+        parse_mode='MarkdownV2'
     )
 
 async def resume_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -5222,15 +5228,21 @@ async def resume_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     logger.info(f"Orders resumed by admin {admin_name} (ID: {user_id}) at {resume_time}")
     
-    await update.message.reply_text(
+    # Escape special characters in admin_name
+    safe_admin_name = md(admin_name)
+    
+    message = (
         f"▶️ *ORDERS RESUMED*\n\n"
-        f"👤 Resumed by: {admin_name}\n"
+        f"👤 Resumed by: {safe_admin_name}\n"
         f"🕒 Time: {resume_time}\n\n"
         f"✅ *Normal operations restored*\n"
-        f"Users can now place new orders again.",
-        parse_mode='Markdown'
+        f"Users can now place new orders again\\."
     )
-
+    
+    await update.message.reply_text(
+        md(message),
+        parse_mode='MarkdownV2'
+    )
 async def check_orders_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Check if orders are paused or active."""
     user_id = update.message.from_user.id
@@ -5242,6 +5254,7 @@ async def check_orders_status(update: Update, context: ContextTypes.DEFAULT_TYPE
         status_text = "▶️ *ACTIVE* - Orders are being accepted"
         status_emoji = "▶️"
     
+    # Use md() function to properly escape markdown
     message = f"{status_emoji} *ORDER SYSTEM STATUS*\n\n{status_text}\n\n"
     
     if is_command_admin(user_id):
@@ -5253,7 +5266,11 @@ async def check_orders_status(update: Update, context: ContextTypes.DEFAULT_TYPE
         # Show pause history if available
         message += f"*Current State:* {'PAUSED' if ORDERS_PAUSED else 'ACTIVE'}"
     
-    await update.message.reply_text(message, parse_mode='Markdown')
+    # Use md() function to escape markdown properly
+    await update.message.reply_text(
+        md(message),
+        parse_mode='MarkdownV2'
+    )
 async def test_notification(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Send a test notification to all notification admins."""
     if not is_command_admin(update.message.from_user.id):
@@ -5626,6 +5643,7 @@ def main():
     app.add_handler(CallbackQueryHandler(select_campus_location, pattern='^campus_locations$'))
     app.add_handler(CallbackQueryHandler(confirm_campus_location, pattern='^campus_loc_.*'))
     app.add_handler(CallbackQueryHandler(handle_custom_location, pattern='^custom_location$'))
+    app.add_handler(CallbackQueryHandler(select_block, pattern='^hall_.*'))
     app.add_handler(CallbackQueryHandler(male_halls, pattern='^male_halls$'))
     app.add_handler(CallbackQueryHandler(female_halls, pattern='^female_halls$'))
     app.add_handler(CallbackQueryHandler(select_block, pattern='^block_.*'))
