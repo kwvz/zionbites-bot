@@ -58,36 +58,6 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 # ===== FIX DATETIME IMPORT =====
 from datetime import datetime
-# ===== END FIX =====
-# ===== WEB SERVER FOR RENDER HEALTH CHECKS =====
-class HealthCheckHandler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        if self.path == '/health':
-            self.send_response(200)
-            self.send_header('Content-Type', 'text/plain')
-            self.end_headers()
-            self.wfile.write(b'OK')
-        else:
-            self.send_response(404)
-            self.end_headers()
-    
-    def log_message(self, format, *args):
-        # Suppress default logging
-        pass
-
-def start_health_check_server():
-    """Start a simple HTTP server for Render health checks."""
-    port = int(os.environ.get('PORT', 8080))
-    server = HTTPServer(('0.0.0.0', port), HealthCheckHandler)
-    print(f"✅ Health check server running on port {port}")
-    server.serve_forever()
-
-def signal_handler(signum, frame):
-    """Handle shutdown signals gracefully."""
-    print(f"\n⚠️ Received signal {signum}, shutting down gracefully...")
-    sys.exit(0)
-# ... rest of your existing bot.py code
-
 # Load environment variables
 load_dotenv()
 
@@ -5639,12 +5609,6 @@ def setup_handlers(app: Application):
     # Callback query handlers
     app.add_handler(CallbackQueryHandler(menu_callback, pattern='^menu$'))
     # ... add all your other callback handlers ...
-
-# In your main function:
-# Start health check in background thread
-health_thread = threading.Thread(target=start_health_check_server, daemon=True)
-health_thread.start()
-print(f"✅ Health check server started on port {os.environ.get('PORT', 8080)}")
 
 # ===== REPLACE YOUR main() FUNCTION WITH THIS =====
 async def main():
