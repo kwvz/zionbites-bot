@@ -42,8 +42,10 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKe
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
 from telegram import BotCommand, BotCommandScopeChat
 from dotenv import load_dotenv
-# Add these imports at the end of the import section
+import time
 import signal
+import sys
+import traceback
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
@@ -3488,7 +3490,7 @@ async def handle_payment_callback(update: Update, context: ContextTypes.DEFAULT_
             parse_mode='Markdown',
             reply_markup=get_bottom_menu()
         )
-        
+
 async def generate_new_payment_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Generate a fresh payment link for an existing order."""
     query = update.callback_query
@@ -5594,6 +5596,14 @@ def setup_handlers(app: Application):
     # ... add all your other callback handlers ...
 # ===== MAIN FUNCTION =====
 # ===== MAIN FUNCTION =====
+# ===== ADD THESE IMPORTS AT THE TOP IF NOT ALREADY THERE =====
+# (Add these near the top of your file, with other imports)
+import signal
+import sys
+import time
+import traceback
+
+# ===== REPLACE YOUR main() FUNCTION WITH THIS =====
 def main():
     """Start the bot with SQLite database."""
     print("=" * 60)
@@ -5603,7 +5613,6 @@ def main():
     
     # Render-specific logging
     print(f"✅ Environment: Production")
-    print(f"✅ Port: {os.environ.get('PORT', '8080')}")
     print(f"✅ Runtime: Python {sys.version}")
     
     # Check environment variables
@@ -5617,17 +5626,9 @@ def main():
         print("Please set FLUTTERWAVE_SECRET_KEY in Render environment variables")
         return
     
-    if not FLUTTERWAVE_PUBLIC_KEY:
-        print("⚠️  NOTE: FLUTTERWAVE_PUBLIC_KEY not found (optional for this bot)")
-    
-    if not ADMIN_IDS:
-        print("⚠️  WARNING: ADMIN_ID not configured. Admin commands disabled.")
-    
     print(f"✅ Bot Username: {BOT_USERNAME}")
     print(f"✅ Delivery Fee: ₦{DELIVERY_FEE:,}")
     print(f"✅ Allowed Email Domain: {ALLOWED_DOMAIN}")
-    print(f"✅ Payment System: Flutterwave LIVE")
-    print(f"✅ Location Types: Hostel & Campus Locations")
     
     print("\n📁 Initializing SQLite database...")
     init_database()
@@ -5648,153 +5649,165 @@ def main():
     
     print("✅ Bot starting...")
     
-    # Start health check server in a separate thread
-    health_thread = threading.Thread(target=start_health_check_server, daemon=True)
-    health_thread.start()
-    
     # Set up signal handlers for graceful shutdown
+    def signal_handler(signum, frame):
+        """Handle shutdown signals gracefully."""
+        print(f"\n⚠️ Received signal {signum}, shutting down gracefully...")
+        sys.exit(0)
+    
     signal.signal(signal.SIGTERM, signal_handler)
     signal.signal(signal.SIGINT, signal_handler)
     
-    # Build the application with timeout settings
-    app = Application.builder() \
-        .token(TELEGRAM_TOKEN) \
-        .read_timeout(30) \
-        .write_timeout(30) \
-        .connect_timeout(30) \
-        .pool_timeout(30) \
-        .concurrent_updates(True) \
-        .build()
+    # Main bot loop with automatic restart
+    restart_count = 0
+    max_restarts = 10
     
-    # Add error handler
-    app.add_error_handler(error_handler)
-    
-    # Command handlers
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("help", help_command))
-    app.add_handler(CommandHandler("report", admin_report))
-    app.add_handler(CommandHandler("deliveries", admin_deliveries))
-    app.add_handler(CommandHandler("update_status", admin_update_status))
-    app.add_handler(CommandHandler("order_status", admin_check_order))
-    app.add_handler(CommandHandler("myorders", my_orders))
-    app.add_handler(CommandHandler("debug", debug_order))
-    app.add_handler(CommandHandler("debugme", debug_user))
-    app.add_handler(CommandHandler("list_orders", list_orders))
-    app.add_handler(CommandHandler("db_stats", db_stats))
-    app.add_handler(CommandHandler("adminmenu", admin_menu))
-    app.add_handler(CommandHandler("testpay", test_flutterwave_payment))
-    app.add_handler(CommandHandler("fwstatus", check_flutterwave_status))
-    app.add_handler(CommandHandler("debugpay", debug_payment_link))
-    app.add_handler(CallbackQueryHandler(admin_view_order, pattern='^admin_status_.*_(view|update)$'))
-    app.add_handler(CallbackQueryHandler(admin_deliveries, pattern='^admin_deliveries_view$'))
-    app.add_handler(CallbackQueryHandler(admin_report, pattern='^admin_home$'))
-    app.add_handler(CommandHandler("admin_list", admin_list))
-    app.add_handler(CommandHandler("test_notify", test_notification))
-    app.add_handler(CommandHandler("check_groups", check_group_access))
-    app.add_handler(CommandHandler("chatid", get_chat_id))
-    app.add_handler(CommandHandler("test_group", test_group_send))
-    app.add_handler(CommandHandler("debug_api", debug_flutterwave_api))
-    app.add_handler(CommandHandler("pause_orders", pause_orders))
-    app.add_handler(CommandHandler("resume_orders", resume_orders))
-    app.add_handler(CommandHandler("orders_status", check_orders_status))
-    
-    # Menu and cart handlers
-    app.add_handler(CallbackQueryHandler(menu_callback, pattern='^menu$'))
-    app.add_handler(CallbackQueryHandler(view_cart, pattern='^view_cart$'))
-    app.add_handler(CallbackQueryHandler(add_items, pattern='^add_items$'))
-    app.add_handler(CallbackQueryHandler(proceed_checkout, pattern='^proceed_checkout$'))
-    app.add_handler(CallbackQueryHandler(clear_cart, pattern='^clear_cart$'))
-    app.add_handler(CallbackQueryHandler(edit_cart, pattern='^edit_cart$'))
-    app.add_handler(CallbackQueryHandler(view_item_details, pattern='^view_.*'))
-    app.add_handler(CallbackQueryHandler(add_item_to_cart, pattern='^add_.*'))
-    app.add_handler(CallbackQueryHandler(remove_item, pattern='^remove_.*'))
-    app.add_handler(CallbackQueryHandler(select_location_type, pattern='^select_location_type$'))
-    app.add_handler(CallbackQueryHandler(select_hostel_type, pattern='^hostel_type$'))
-    app.add_handler(CallbackQueryHandler(select_campus_location, pattern='^campus_locations$'))
-    app.add_handler(CallbackQueryHandler(confirm_campus_location, pattern='^campus_loc_.*'))
-    app.add_handler(CallbackQueryHandler(handle_custom_location, pattern='^custom_location$'))
-   # Hostel selection flow - ALL handlers needed:
-    app.add_handler(CallbackQueryHandler(male_halls, pattern='^male_halls$'))
-    app.add_handler(CallbackQueryHandler(female_halls, pattern='^female_halls$'))
-    app.add_handler(CallbackQueryHandler(select_block, pattern='^hall_.*'))
-    app.add_handler(CallbackQueryHandler(select_floor, pattern='^block_.*'))      # <-- ADD THIS
-    app.add_handler(CallbackQueryHandler(select_room, pattern='^floor_.*'))
-    app.add_handler(CallbackQueryHandler(confirm_room, pattern='^room_.*'))
-
-    # Back button handlers:
-    app.add_handler(CallbackQueryHandler(back_block, pattern='^back_block_.*'))
-    app.add_handler(CallbackQueryHandler(back_floor, pattern='^back_floor_.*'))
-    app.add_handler(CallbackQueryHandler(back_male_halls, pattern='^back_to_male_halls$'))
-    app.add_handler(CallbackQueryHandler(back_female_halls, pattern='^back_to_female_halls$'))
-    app.add_handler(CallbackQueryHandler(back_location_type, pattern='^back_location_type$')) 
-    app.add_handler(CallbackQueryHandler(back_hall, pattern='^back_hall$'))
-    app.add_handler(CallbackQueryHandler(back_start_callback, pattern='^back_start$'))
-    app.add_handler(CallbackQueryHandler(admin_menu, pattern='^admin_menu$'))
-    app.add_handler(CallbackQueryHandler(admin_view_menu, pattern='^admin_view_menu$'))
-    app.add_handler(CallbackQueryHandler(admin_add_item, pattern='^admin_add_item$'))
-    app.add_handler(CallbackQueryHandler(admin_edit_item, pattern='^admin_edit_item$'))
-    app.add_handler(CallbackQueryHandler(admin_edit_item_details, pattern='^admin_edit_.*'))
-    app.add_handler(CallbackQueryHandler(admin_remove_item, pattern='^admin_remove_item$'))
-    app.add_handler(CallbackQueryHandler(admin_delete_item_confirm, pattern='^admin_delete_.*'))
-    app.add_handler(CallbackQueryHandler(admin_confirm_delete, pattern='^admin_confirm_delete_.*'))
-    app.add_handler(CallbackQueryHandler(admin_reload_menu, pattern='^admin_reload_menu$'))
-    app.add_handler(CallbackQueryHandler(admin_back, pattern='^admin_back$'))
-    app.add_handler(CallbackQueryHandler(handle_admin_status_update, pattern='^admin_status_.*'))
-    app.add_handler(CallbackQueryHandler(my_orders, pattern='^my_orders$'))
-    app.add_handler(CallbackQueryHandler(pending_orders, pattern='^pending_orders$'))
-    app.add_handler(CallbackQueryHandler(completed_orders, pattern='^completed_orders$'))
-    app.add_handler(CallbackQueryHandler(all_orders, pattern='^all_orders$'))
-    app.add_handler(CallbackQueryHandler(order_details, pattern='^order_details_.*'))
-    app.add_handler(CallbackQueryHandler(order_details, pattern='^payment_details_.*'))
-    app.add_handler(CallbackQueryHandler(leave_feedback, pattern='^feedback_.*'))
-    app.add_handler(CallbackQueryHandler(handle_feedback_rating, pattern='^rate_.*'))
-    app.add_handler(CallbackQueryHandler(check_status, pattern='^check_status$'))
-    app.add_handler(CallbackQueryHandler(generate_new_payment_link, pattern='^new_payment_.*'))
-    app.add_handler(CallbackQueryHandler(cancel_order, pattern='^cancel_order_.*'))
-    app.add_handler(CallbackQueryHandler(confirm_cancel_order, pattern='^confirm_cancel_.*'))
-    app.add_handler(CallbackQueryHandler(pending_payments, pattern='^pending_payments$'))
-    app.add_handler(CallbackQueryHandler(check_status, pattern='^check_specific_.*'))
-    app.add_handler(CallbackQueryHandler(test_no_reply, pattern='^test_no_reply$'))
-    
-    # Message handler for all text messages
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
-    
-    # Set admin commands after initialization
-    app.post_init = post_init
-    
-    # Start the bot
-    print("🤖 Bot is running and ready!")
-    app.run_polling(allowed_updates=Update.ALL_TYPES, drop_pending_updates=True)
-    # Run polling with retry logic
-    import time
-    
-    max_retries = 3
-    for attempt in range(max_retries):
+    while restart_count < max_restarts:
         try:
-            print(f"\n📡 Attempting to connect to Telegram API (Attempt {attempt + 1}/{max_retries})...")
+            print(f"\n🔄 Bot attempt {restart_count + 1}/{max_restarts}")
+            
+            # Build the application
+            app = Application.builder() \
+                .token(TELEGRAM_TOKEN) \
+                .read_timeout(30) \
+                .write_timeout(30) \
+                .connect_timeout(30) \
+                .pool_timeout(30) \
+                .concurrent_updates(True) \
+                .build()
+            
+            # ===== ADD ALL YOUR HANDLERS HERE =====
+            app.add_error_handler(error_handler)
+            
+            # Command handlers
+            app.add_handler(CommandHandler("start", start))
+            app.add_handler(CommandHandler("help", help_command))
+            app.add_handler(CommandHandler("report", admin_report))
+            app.add_handler(CommandHandler("deliveries", admin_deliveries))
+            app.add_handler(CommandHandler("update_status", admin_update_status))
+            app.add_handler(CommandHandler("order_status", admin_check_order))
+            app.add_handler(CommandHandler("myorders", my_orders))
+            app.add_handler(CommandHandler("debug", debug_order))
+            app.add_handler(CommandHandler("debugme", debug_user))
+            app.add_handler(CommandHandler("list_orders", list_orders))
+            app.add_handler(CommandHandler("db_stats", db_stats))
+            app.add_handler(CommandHandler("adminmenu", admin_menu))
+            app.add_handler(CommandHandler("testpay", test_flutterwave_payment))
+            app.add_handler(CommandHandler("fwstatus", check_flutterwave_status))
+            app.add_handler(CommandHandler("debugpay", debug_payment_link))
+            app.add_handler(CallbackQueryHandler(admin_view_order, pattern='^admin_status_.*_(view|update)$'))
+            app.add_handler(CallbackQueryHandler(admin_deliveries, pattern='^admin_deliveries_view$'))
+            app.add_handler(CallbackQueryHandler(admin_report, pattern='^admin_home$'))
+            app.add_handler(CommandHandler("admin_list", admin_list))
+            app.add_handler(CommandHandler("test_notify", test_notification))
+            app.add_handler(CommandHandler("check_groups", check_group_access))
+            app.add_handler(CommandHandler("chatid", get_chat_id))
+            app.add_handler(CommandHandler("test_group", test_group_send))
+            app.add_handler(CommandHandler("debug_api", debug_flutterwave_api))
+            app.add_handler(CommandHandler("pause_orders", pause_orders))
+            app.add_handler(CommandHandler("resume_orders", resume_orders))
+            app.add_handler(CommandHandler("orders_status", check_orders_status))
+            
+            # Menu and cart handlers
+            app.add_handler(CallbackQueryHandler(menu_callback, pattern='^menu$'))
+            app.add_handler(CallbackQueryHandler(view_cart, pattern='^view_cart$'))
+            app.add_handler(CallbackQueryHandler(add_items, pattern='^add_items$'))
+            app.add_handler(CallbackQueryHandler(proceed_checkout, pattern='^proceed_checkout$'))
+            app.add_handler(CallbackQueryHandler(clear_cart, pattern='^clear_cart$'))
+            app.add_handler(CallbackQueryHandler(edit_cart, pattern='^edit_cart$'))
+            app.add_handler(CallbackQueryHandler(view_item_details, pattern='^view_.*'))
+            app.add_handler(CallbackQueryHandler(add_item_to_cart, pattern='^add_.*'))
+            app.add_handler(CallbackQueryHandler(remove_item, pattern='^remove_.*'))
+            app.add_handler(CallbackQueryHandler(select_location_type, pattern='^select_location_type$'))
+            app.add_handler(CallbackQueryHandler(select_hostel_type, pattern='^hostel_type$'))
+            app.add_handler(CallbackQueryHandler(select_campus_location, pattern='^campus_locations$'))
+            app.add_handler(CallbackQueryHandler(confirm_campus_location, pattern='^campus_loc_.*'))
+            app.add_handler(CallbackQueryHandler(handle_custom_location, pattern='^custom_location$'))
+        # Hostel selection flow - ALL handlers needed:
+            app.add_handler(CallbackQueryHandler(male_halls, pattern='^male_halls$'))
+            app.add_handler(CallbackQueryHandler(female_halls, pattern='^female_halls$'))
+            app.add_handler(CallbackQueryHandler(select_block, pattern='^hall_.*'))
+            app.add_handler(CallbackQueryHandler(select_floor, pattern='^block_.*'))      # <-- ADD THIS
+            app.add_handler(CallbackQueryHandler(select_room, pattern='^floor_.*'))
+            app.add_handler(CallbackQueryHandler(confirm_room, pattern='^room_.*'))
+
+            # Back button handlers:
+            app.add_handler(CallbackQueryHandler(back_block, pattern='^back_block_.*'))
+            app.add_handler(CallbackQueryHandler(back_floor, pattern='^back_floor_.*'))
+            app.add_handler(CallbackQueryHandler(back_male_halls, pattern='^back_to_male_halls$'))
+            app.add_handler(CallbackQueryHandler(back_female_halls, pattern='^back_to_female_halls$'))
+            app.add_handler(CallbackQueryHandler(back_location_type, pattern='^back_location_type$')) 
+            app.add_handler(CallbackQueryHandler(back_hall, pattern='^back_hall$'))
+            app.add_handler(CallbackQueryHandler(back_start_callback, pattern='^back_start$'))
+            app.add_handler(CallbackQueryHandler(admin_menu, pattern='^admin_menu$'))
+            app.add_handler(CallbackQueryHandler(admin_view_menu, pattern='^admin_view_menu$'))
+            app.add_handler(CallbackQueryHandler(admin_add_item, pattern='^admin_add_item$'))
+            app.add_handler(CallbackQueryHandler(admin_edit_item, pattern='^admin_edit_item$'))
+            app.add_handler(CallbackQueryHandler(admin_edit_item_details, pattern='^admin_edit_.*'))
+            app.add_handler(CallbackQueryHandler(admin_remove_item, pattern='^admin_remove_item$'))
+            app.add_handler(CallbackQueryHandler(admin_delete_item_confirm, pattern='^admin_delete_.*'))
+            app.add_handler(CallbackQueryHandler(admin_confirm_delete, pattern='^admin_confirm_delete_.*'))
+            app.add_handler(CallbackQueryHandler(admin_reload_menu, pattern='^admin_reload_menu$'))
+            app.add_handler(CallbackQueryHandler(admin_back, pattern='^admin_back$'))
+            app.add_handler(CallbackQueryHandler(handle_admin_status_update, pattern='^admin_status_.*'))
+            app.add_handler(CallbackQueryHandler(my_orders, pattern='^my_orders$'))
+            app.add_handler(CallbackQueryHandler(pending_orders, pattern='^pending_orders$'))
+            app.add_handler(CallbackQueryHandler(completed_orders, pattern='^completed_orders$'))
+            app.add_handler(CallbackQueryHandler(all_orders, pattern='^all_orders$'))
+            app.add_handler(CallbackQueryHandler(order_details, pattern='^order_details_.*'))
+            app.add_handler(CallbackQueryHandler(order_details, pattern='^payment_details_.*'))
+            app.add_handler(CallbackQueryHandler(leave_feedback, pattern='^feedback_.*'))
+            app.add_handler(CallbackQueryHandler(handle_feedback_rating, pattern='^rate_.*'))
+            app.add_handler(CallbackQueryHandler(check_status, pattern='^check_status$'))
+            app.add_handler(CallbackQueryHandler(generate_new_payment_link, pattern='^new_payment_.*'))
+            app.add_handler(CallbackQueryHandler(cancel_order, pattern='^cancel_order_.*'))
+            app.add_handler(CallbackQueryHandler(confirm_cancel_order, pattern='^confirm_cancel_.*'))
+            app.add_handler(CallbackQueryHandler(pending_payments, pattern='^pending_payments$'))
+            app.add_handler(CallbackQueryHandler(check_status, pattern='^check_specific_.*'))
+            app.add_handler(CallbackQueryHandler(test_no_reply, pattern='^test_no_reply$'))
+            
+            # Message handler for all text messages
+            app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+
+            # ===== END OF HANDLERS =====
+            
+            # Set admin commands after initialization
+            app.post_init = post_init
+            
+            print("🤖 Bot is running and ready!")
+            
+            # Run polling with restart on error
             app.run_polling(
                 allowed_updates=Update.ALL_TYPES,
                 drop_pending_updates=True,
-                close_loop=False
+                close_loop=False  # Important: Don't close event loop
             )
-            break  # If successful, break out of retry loop
-        except telegram.error.NetworkError as e:
-            print(f"❌ Network error on attempt {attempt + 1}: {e}")
-            if attempt < max_retries - 1:
-                print(f"🔄 Retrying in 10 seconds...")
-                time.sleep(10)
-            else:
-                print("❌ Max retries reached. Could not connect to Telegram API.")
-                print("💡 Possible solutions:")
-                print("1. Check your internet connection")
-                print("2. Disable VPN/Proxy")
-                print("3. Check firewall settings")
-                print("4. Try a different network")
-                print("5. Contact your network administrator")
-        except Exception as e:
-            print(f"❌ Unexpected error: {e}")
+            
+        except KeyboardInterrupt:
+            print("\n🛑 Bot stopped by user")
             break
+        except Exception as e:
+            error_msg = str(e)
+            print(f"❌ Bot error: {error_msg}")
+            
+            if "Event loop is closed" in error_msg:
+                print("⚠️ Event loop closed (normal during restart)")
+            else:
+                print("📋 Full error traceback:")
+                traceback.print_exc()
+            
+            restart_count += 1
+            
+            if restart_count < max_restarts:
+                print(f"🔄 Restarting bot in 5 seconds... ({restart_count}/{max_restarts})")
+                time.sleep(5)
+            else:
+                print(f"❌ Maximum restart attempts ({max_restarts}) reached. Exiting.")
+                break
+    
+    print("\n🎯 Bot session ended.")
 
+# ===== KEEP THIS AT THE BOTTOM =====
 if __name__ == '__main__':
     # For Render.com - start web server and bot
     import threading
