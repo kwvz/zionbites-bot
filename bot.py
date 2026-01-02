@@ -3310,105 +3310,175 @@ async def handle_payment_callback(update: Update, context: ContextTypes.DEFAULT_
     is_paid, amount, email = verify_flutterwave_payment(tx_ref)
     
     if is_paid:
-        selected_items = context.user_data.get('selected_items', [])
-        delivery_type = context.user_data.get('delivery_type', 'hostel')
+        # ===== FIRST: TRY TO GET ORDER FROM DATABASE USING TX_REF =====
+        order = None
         
-        # Get location data based on delivery type
-        if delivery_type == 'hostel':
-            hall = context.user_data.get('selected_hall', 'Unknown')
-            block = context.user_data.get('selected_block', 'Unknown')
-            floor = context.user_data.get('selected_floor', 'Unknown')
-            room = context.user_data.get('selected_room', 'Unknown')
-            room_code = context.user_data.get('room_code', generate_room_code(block, floor, room))
-            delivery_location = None
+        try:
+            with db_lock:
+                conn = get_db_connection()
+                cursor = conn.cursor()
+                cursor.execute('SELECT * FROM orders WHERE payment_reference = ?', (tx_ref,))
+                order_row = cursor.fetchone()
+                conn.close()
+                
+                if order_row:
+                    order = dict(order_row)
+                    logger.info(f"Found existing order in DB: {order.get('order_id')}")
+        except Exception as e:
+            logger.error(f"Error fetching order by tx_ref {tx_ref}: {e}")
+        
+        # ===== IF ORDER NOT FOUND IN DB, USE USER_DATA =====
+        if not order:
+            logger.warning(f"Order not found in DB for tx_ref {tx_ref}, using user_data")
+            
+            # Try to get from user_data (for backward compatibility)
+            selected_items = context.user_data.get('selected_items', [])
+            delivery_type = context.user_data.get('delivery_type', 'hostel')
+            
+            if delivery_type == 'hostel':
+                hall = context.user_data.get('selected_hall', 'Unknown')
+                block = context.user_data.get('selected_block', 'Unknown')
+                floor = context.user_data.get('selected_floor', 'Unknown')
+                room = context.user_data.get('selected_room', 'Unknown')
+                room_code = context.user_data.get('room_code', generate_room_code(block, floor, room))
+                delivery_location = None
+            else:
+                hall = None
+                block = None
+                floor = None
+                room = None
+                room_code = context.user_data.get('room_code', 'N/A')
+                delivery_location = context.user_data.get('selected_location', 'Unknown Location')
+            
+            order_id = context.user_data.get('order_id', f"ORD-{tx_ref[:8]}")
+            
+            food_items = "; ".join([item['name'] for item in selected_items]) if selected_items else "No items recorded"
+            food_prices = "; ".join([str(item['price']) for item in selected_items]) if selected_items else "0"
+            
+            food_total, delivery_fee, total_amount = calculate_order_summary(selected_items)
+            
+            order_data = {
+                'order_id': order_id,
+                'timestamp': datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                'telegram_user_id': update.message.from_user.id,
+                'telegram_username': update.message.from_user.username or update.message.from_user.first_name,
+                'customer_email': email,
+                'food_items': food_items,
+                'food_prices': food_prices,
+                'total_food_amount': food_total,
+                'delivery_fee': delivery_fee,
+                'total_amount': total_amount,
+                'delivery_type': delivery_type,
+                'delivery_hall': hall,
+                'delivery_location': delivery_location,
+                'delivery_block': block,
+                'delivery_floor': floor,
+                'delivery_room': room,
+                'room_code': room_code,
+                'payment_reference': tx_ref,
+                'payment_status': 'completed',
+                'payment_amount': amount,
+                'payment_method': 'Flutterwave',
+                'delivery_status': 'preparing',
+                'order_status': 'confirmed',
+                'delivery_start_time': '',
+                'delivery_end_time': '',
+                'customer_feedback': '',
+                'notes': 'Payment confirmed via Flutterwave redirect'
+            }
         else:
-            hall = None
-            block = None
-            floor = None
-            room = None
-            room_code = context.user_data.get('room_code', 'N/A')
-            delivery_location = context.user_data.get('selected_location', 'Unknown Location')
+            # ===== ORDER FOUND IN DB, UPDATE PAYMENT STATUS =====
+            order_id = order.get('order_id')
+            logger.info(f"Updating existing order {order_id} with payment confirmation")
+            
+            # Update payment status in database
+            update_order_status(order_id, 'payment_status', 'completed')
+            update_order_status(order_id, 'payment_amount', amount)
+            update_order_status(order_id, 'payment_method', 'Flutterwave')
+            update_order_status(order_id, 'delivery_status', 'preparing')
+            update_order_status(order_id, 'notes', f'Payment confirmed at {datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")}')
+            
+            # Use existing order data
+            order_data = order
+            order_data['payment_status'] = 'completed'
+            order_data['payment_amount'] = amount
+            order_data['payment_method'] = 'Flutterwave'
+            order_data['delivery_status'] = 'preparing'
         
-        order_id = context.user_data.get('order_id', f"ORD-{tx_ref[:8]}")
-        
-        food_items = "; ".join([item['name'] for item in selected_items])
-        food_prices = "; ".join([str(item['price']) for item in selected_items])
-        
-        food_total, delivery_fee, total_amount = calculate_order_summary(selected_items)
-        
-        order_data = {
-            'order_id': order_id,
-            'timestamp': datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-            'telegram_user_id': update.message.from_user.id,
-            'telegram_username': update.message.from_user.username or update.message.from_user.first_name,
-            'customer_email': email,
-            'food_items': food_items,
-            'food_prices': food_prices,
-            'total_food_amount': food_total,
-            'delivery_fee': delivery_fee,
-            'total_amount': total_amount,
-            'delivery_type': delivery_type,
-            'delivery_hall': hall,
-            'delivery_location': delivery_location,
-            'delivery_block': block,
-            'delivery_floor': floor,
-            'delivery_room': room,
-            'room_code': room_code,
-            'payment_reference': tx_ref,
-            'payment_status': 'completed',
-            'payment_amount': amount,
-            'payment_method': 'Flutterwave',
-            'delivery_status': 'preparing',
-            'order_status': 'confirmed',
-            'delivery_start_time': '',
-            'delivery_end_time': '',
-            'customer_feedback': '',
-            'notes': 'Payment confirmed via Flutterwave'
-        }
-        
-        save_order(order_data)
-
-        # ===== SEND NOTIFICATION ONLY AFTER PAYMENT IS CONFIRMED =====
-        await send_order_notification(context, order_data)
-        
-        # Determine location display for confirmation message
-        if delivery_type == 'hostel':
-            location_display = f"{hall} Hall, Room {room_code}"
+        # ===== SAVE/UPDATE ORDER =====
+        if 'order_data' in locals():
+            save_order(order_data)
+            
+            # Send notification
+            await send_order_notification(context, order_data)
+            
+            # Prepare confirmation message
+            delivery_type = order_data.get('delivery_type', 'hostel')
+            if delivery_type == 'hostel':
+                hall = order_data.get('delivery_hall', 'Unknown')
+                room_code = order_data.get('room_code', 'Unknown')
+                location_display = f"{hall} Hall, Room {room_code}"
+            else:
+                location_display = order_data.get('delivery_location', 'Unknown Location')
+            
+            # Parse food items for display
+            food_items_display = order_data.get('food_items', '')
+            if ';' in food_items_display:
+                food_items_list = food_items_display.split(';')
+            else:
+                food_items_list = [food_items_display] if food_items_display else ["No items recorded"]
+            
+            order_summary = "🎉 *ORDER CONFIRMED & RECORDED!*\n\n"
+            order_summary += f"📋 *Order ID:* `{order_data.get('order_id', 'Unknown')}`\n"
+            order_summary += f"📧 *Email:* {email}\n"
+            order_summary += f"📍 *Location:* {location_display}\n\n"
+            
+            order_summary += "*Order Items:*\n"
+            for i, item in enumerate(food_items_list, 1):
+                order_summary += f"{i}. {item.strip()}\n"
+            
+            # Get amounts
+            try:
+                food_total = float(order_data.get('total_food_amount', 0))
+                delivery_fee = float(order_data.get('delivery_fee', DELIVERY_FEE))
+                total_amount = float(order_data.get('total_amount', 0))
+            except:
+                food_total = 0
+                delivery_fee = DELIVERY_FEE
+                total_amount = 0
+            
+            order_summary += f"\n📊 *Order Summary:*\n"
+            order_summary += f"• Food Total: ₦{food_total:,}\n"
+            order_summary += f"• Delivery Fee: ₦{delivery_fee:,}\n"
+            order_summary += f"• *Total Paid:* ₦{total_amount:,}\n\n"
+            
+            order_summary += f"🔄 *Current Status:* {DELIVERY_STATUSES['preparing']}\n"
+            order_summary += f"⏰ *Estimated Delivery:* 20-30 minutes\n\n"
+            order_summary += f"📱 *Track your order:* Tap 'My Orders' below!\n\n"
+            order_summary += f"*Thank you for choosing ZionBites!* 🦁"
+            
+            await update.message.reply_text(
+                order_summary,
+                parse_mode='Markdown',
+                reply_markup=get_bottom_menu()
+            )
+            
+            # Clear user data
+            order_keys = ['selected_items', 'selected_hall', 'selected_block', 
+                         'selected_floor', 'selected_room', 'room_code', 
+                         'selected_location', 'delivery_type', 'tx_ref', 
+                         'customer_email', 'order_id', 'waiting_for_email']
+            for key in order_keys:
+                if key in context.user_data:
+                    del context.user_data[key]
         else:
-            location_display = delivery_location
-        
-        order_summary = "🎉 *ORDER CONFIRMED & RECORDED!*\n\n"
-        order_summary += f"📋 *Order ID:* `{order_id}`\n"
-        order_summary += f"📧 *Email:* {email}\n"
-        order_summary += f"📍 *Location:* {location_display}\n\n"
-        
-        order_summary += "*Order Items:*\n"
-        for i, item in enumerate(selected_items, 1):
-            order_summary += f"{i}. {item['name']} - ₦{item['price']:,}\n"
-        
-        order_summary += f"\n📊 *Order Summary:*\n"
-        order_summary += f"• Food Total: ₦{food_total:,}\n"
-        order_summary += f"• Delivery Fee: ₦{delivery_fee:,}\n"
-        order_summary += f"• *Total Paid:* ₦{total_amount:,}\n\n"
-        
-        order_summary += f"🔄 *Current Status:* {DELIVERY_STATUSES['preparing']}\n"
-        order_summary += f"⏰ *Estimated Delivery:* 20-30 minutes\n\n"
-        order_summary += f"📱 *Track your order:* Tap 'My Orders' below!\n\n"
-        order_summary += f"*Thank you for choosing ZionBites!* 🦁"
-        
-        await update.message.reply_text(
-            order_summary,
-            parse_mode='Markdown',
-            reply_markup=get_bottom_menu()
-        )
-        
-        order_keys = ['selected_items', 'selected_hall', 'selected_block', 
-                     'selected_floor', 'selected_room', 'room_code', 
-                     'selected_location', 'delivery_type', 'tx_ref', 
-                     'customer_email', 'order_id', 'waiting_for_email']
-        for key in order_keys:
-            if key in context.user_data:
-                del context.user_data[key]
+            await update.message.reply_text(
+                f"✅ *Payment Verified but Order Data Missing*\n\n"
+                f"Payment reference `{tx_ref}` was verified.\n\n"
+                f"*Contact support with this reference to complete your order.*",
+                parse_mode='Markdown',
+                reply_markup=get_bottom_menu()
+            )
     else:
         await update.message.reply_text(
             f"❌ *Payment Not Verified*\n\n"
@@ -3418,7 +3488,7 @@ async def handle_payment_callback(update: Update, context: ContextTypes.DEFAULT_
             parse_mode='Markdown',
             reply_markup=get_bottom_menu()
         )
-
+        
 async def generate_new_payment_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Generate a fresh payment link for an existing order."""
     query = update.callback_query
