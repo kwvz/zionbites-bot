@@ -5648,18 +5648,19 @@ print(f"✅ Health check server started on port {os.environ.get('PORT', 8080)}")
 
 # ===== REPLACE YOUR main() FUNCTION WITH THIS =====
 def main():
-# ===== SINGLE INSTANCE CHECK =====
- import socket
- try:
-    # Try to bind to a port to ensure only one instance
-    lock_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    lock_socket.bind(('localhost', 65432))  # Use any free port
-    print("✅ Single instance check passed - only one bot running")
- except socket.error:
-    print("❌ Another instance is already running. Exiting...")
-    sys.exit(1)
-
     """Start the bot with SQLite database."""
+    # ===== SINGLE INSTANCE CHECK =====
+    try:
+        import socket
+        # Try to bind to a port to ensure only one instance
+        lock_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        lock_socket.bind(('localhost', 65432))  # Use any free port
+        print("✅ Single instance check passed - only one bot running")
+    except socket.error:
+        print("❌ Another instance is already running. Exiting...")
+        sys.exit(1)
+    # ===== END SINGLE INSTANCE CHECK =====
+    
     print("=" * 60)
     print("🦁 ZIONBITES BOT - PRODUCTION DEPLOYMENT")
     print("🚀 Deploying on Render.com...")
@@ -5777,11 +5778,12 @@ def main():
             app.add_handler(CallbackQueryHandler(select_campus_location, pattern='^campus_locations$'))
             app.add_handler(CallbackQueryHandler(confirm_campus_location, pattern='^campus_loc_.*'))
             app.add_handler(CallbackQueryHandler(handle_custom_location, pattern='^custom_location$'))
-        # Hostel selection flow - ALL handlers needed:
+            
+            # Hostel selection flow - ALL handlers needed:
             app.add_handler(CallbackQueryHandler(male_halls, pattern='^male_halls$'))
             app.add_handler(CallbackQueryHandler(female_halls, pattern='^female_halls$'))
             app.add_handler(CallbackQueryHandler(select_block, pattern='^hall_.*'))
-            app.add_handler(CallbackQueryHandler(select_floor, pattern='^block_.*'))      # <-- ADD THIS
+            app.add_handler(CallbackQueryHandler(select_floor, pattern='^block_.*'))
             app.add_handler(CallbackQueryHandler(select_room, pattern='^floor_.*'))
             app.add_handler(CallbackQueryHandler(confirm_room, pattern='^room_.*'))
 
@@ -5860,35 +5862,12 @@ def main():
                 break
     
     print("\n🎯 Bot session ended.")
-
-# ===== KEEP THIS AT THE BOTTOM =====
+    # ===== KEEP THIS AT THE BOTTOM =====
 if __name__ == '__main__':
-    # For Render.com - start web server and bot
-    import threading
-    import os
-    
-    def start_web_server():
-        try:
-            from flask import Flask
-            app = Flask(__name__)
-            
-            @app.route('/')
-            def home():
-                return '🦁 ZionBites Bot Running'
-            
-            @app.route('/health')
-            def health():
-                return {'status': 'healthy'}
-            
-            port = int(os.environ.get('PORT', 10000))
-            app.run(host='0.0.0.0', port=port, debug=False, threaded=True)
-        except Exception as e:
-            print(f"⚠️ Web server failed: {e}")
-    
-    # Start web server in background thread
-    web_thread = threading.Thread(target=start_web_server, daemon=True)
-    web_thread.start()
-    print(f"✅ Web server started on port {os.environ.get('PORT', 10000)}")
+    # Start health check server in background thread
+    health_thread = threading.Thread(target=start_health_check_server, daemon=True)
+    health_thread.start()
+    print(f"✅ Health check server started on port {os.environ.get('PORT', 10000)}")
     
     # Start bot
     try:
@@ -5898,6 +5877,4 @@ if __name__ == '__main__':
     except Exception as e:
         print(f"❌ Bot crashed: {e}")
         import traceback
-        traceback.print_exc()
-
         traceback.print_exc()
