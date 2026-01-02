@@ -5643,18 +5643,20 @@ def main():
     app.add_handler(CallbackQueryHandler(select_campus_location, pattern='^campus_locations$'))
     app.add_handler(CallbackQueryHandler(confirm_campus_location, pattern='^campus_loc_.*'))
     app.add_handler(CallbackQueryHandler(handle_custom_location, pattern='^custom_location$'))
-    app.add_handler(CallbackQueryHandler(select_block, pattern='^hall_.*'))
+   # Hostel selection flow - ALL handlers needed:
     app.add_handler(CallbackQueryHandler(male_halls, pattern='^male_halls$'))
     app.add_handler(CallbackQueryHandler(female_halls, pattern='^female_halls$'))
-    app.add_handler(CallbackQueryHandler(select_block, pattern='^block_.*'))
-    app.add_handler(CallbackQueryHandler(select_floor, pattern='^floor_.*'))
-    app.add_handler(CallbackQueryHandler(select_room, pattern='^room_.*'))
+    app.add_handler(CallbackQueryHandler(select_block, pattern='^hall_.*'))
+    app.add_handler(CallbackQueryHandler(select_floor, pattern='^block_.*'))      # <-- ADD THIS
+    app.add_handler(CallbackQueryHandler(select_room, pattern='^floor_.*'))
     app.add_handler(CallbackQueryHandler(confirm_room, pattern='^room_.*'))
-    app.add_handler(CallbackQueryHandler(back_location_type, pattern='^back_location_type$'))
-    app.add_handler(CallbackQueryHandler(back_male_halls, pattern='^back_to_male_halls$'))
-    app.add_handler(CallbackQueryHandler(back_female_halls, pattern='^back_to_female_halls$'))
+
+    # Back button handlers:
     app.add_handler(CallbackQueryHandler(back_block, pattern='^back_block_.*'))
     app.add_handler(CallbackQueryHandler(back_floor, pattern='^back_floor_.*'))
+    app.add_handler(CallbackQueryHandler(back_male_halls, pattern='^back_to_male_halls$'))
+    app.add_handler(CallbackQueryHandler(back_female_halls, pattern='^back_to_female_halls$'))
+    app.add_handler(CallbackQueryHandler(back_location_type, pattern='^back_location_type$')) 
     app.add_handler(CallbackQueryHandler(back_hall, pattern='^back_hall$'))
     app.add_handler(CallbackQueryHandler(back_start_callback, pattern='^back_start$'))
     app.add_handler(CallbackQueryHandler(admin_menu, pattern='^admin_menu$'))
@@ -5762,11 +5764,3 @@ if __name__ == '__main__':
         traceback.print_exc()
 
         traceback.print_exc()
-
-
-
-
-
-
-
-
