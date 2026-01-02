@@ -5647,6 +5647,49 @@ def run_health_server(port=8080):
     except Exception as e:
         print(f"❌ Health server error: {e}")
 
+# Add this function to your bot.py
+async def export_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Export all orders as CSV file."""
+    if not is_command_admin(update.message.from_user.id):
+        await update.message.reply_text("❌ Admin only command.")
+        return
+    
+    await update.message.reply_text("🔄 Creating CSV export...")
+    
+    try:
+        orders = get_all_orders()
+        
+        if not orders:
+            await update.message.reply_text("No orders to export.")
+            return
+        
+        # Create CSV content
+        import csv
+        import io
+        
+        # Create CSV in memory
+        output = io.StringIO()
+        writer = csv.DictWriter(output, fieldnames=orders[0].keys())
+        writer.writeheader()
+        writer.writerows(orders)
+        
+        csv_content = output.getvalue().encode('utf-8')
+        
+        # Send as document
+        from telegram import InputFile
+        
+        await update.message.reply_document(
+            document=InputFile(
+                io.BytesIO(csv_content),
+                filename=f"zionbites_orders_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+            ),
+            caption=f"📊 Exported {len(orders)} orders"
+        )
+        
+    except Exception as e:
+        logger.error(f"Export error: {e}")
+        await update.message.reply_text(f"❌ Export failed: {str(e)}")
+       
 # ===== CORRECTED MAIN FUNCTION =====
 def main():
     """Main function to run the bot with proper webhook handling."""
@@ -5710,6 +5753,7 @@ def main():
     application.add_handler(CommandHandler("fwstatus", check_flutterwave_status))
     application.add_handler(CommandHandler("admin_list", admin_list))
     application.add_handler(CommandHandler("test_notification", test_notification))
+    application.add_handler(CommandHandler("export", export_orders))
     
     # Callback query handlers
     print("🔧 Setting up callback handlers...")
@@ -5860,3 +5904,4 @@ if __name__ == '__main__':
         print(f"❌ Fatal error: {e}")
         traceback.print_exc()
         sys.exit(1)
+
