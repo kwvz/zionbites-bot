@@ -5135,6 +5135,12 @@ async def set_admin_commands(app: Application):
         BotCommand("debugme", "Debug your own data 🛠️"),
         BotCommand("testpay", "Test Flutterwave payment 🔗"),  # ADDED
         BotCommand("fwstatus", "Check Flutterwave status 🏥"),  # ADDED
+        BotCommand("adminmenu", "Manage menu items 🍽️"),
+        BotCommand("pause_orders", "Pause all new orders ⏸️"),
+        BotCommand("resume_orders", "Resume normal operations ▶️"),
+        BotCommand("orders_status", "Check order system status 📊"),
+        BotCommand("admin_list", "List all admins 👥"),
+        BotCommand("test_notification", "Test notifications 📢"),
     ]
 
     for admin_id in ADMIN_IDS:
