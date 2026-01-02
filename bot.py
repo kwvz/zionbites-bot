@@ -3368,6 +3368,7 @@ async def handle_payment_callback(update: Update, context: ContextTypes.DEFAULT_
         
         save_order(order_data)
 
+        # ===== SEND NOTIFICATION ONLY AFTER PAYMENT IS CONFIRMED =====
         await send_order_notification(context, order_data)
         
         # Determine location display for confirmation message
@@ -4428,7 +4429,6 @@ async def handle_email(update: Update, context: ContextTypes.DEFAULT_TYPE):
     }
     
     save_order(order_data)
-    await send_order_notification(context, order_data)
     
     context.user_data['tx_ref'] = tx_ref
     context.user_data['customer_email'] = email
