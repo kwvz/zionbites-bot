@@ -26,7 +26,6 @@ if 'imghdr' not in sys.modules:
 # ===== END MONKEY PATCH =====
 
 # Now import everything else
-import os
 import logging
 import requests
 import uuid
@@ -42,7 +41,15 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKe
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
 from telegram import BotCommand, BotCommandScopeChat
 from dotenv import load_dotenv
+import os
 import time
+
+# ===== TIMEZONE CONFIGURATION =====
+# Set to West Africa Time (UTC+1)
+os.environ['TZ'] = 'Africa/Lagos'  # or 'Africa/Abidjan' for UTC+0
+time.tzset()
+print(f"✅ Timezone set to: {time.tzname}")
+# ===== END TIMEZONE CONFIGURATION =====
 import signal
 import sys
 import traceback
@@ -169,7 +176,28 @@ DELIVERY_STATUSES = {
     'delivered': '✅ Delivered',
     'cancelled': '❌ Cancelled'
 }
+import pytz
+from datetime import datetime, timezone
 
+WAT = pytz.timezone('Africa/Lagos')
+
+def get_wat_now():
+    """Get current datetime in West Africa Time."""
+    return datetime.now(WAT)
+
+def format_wat(dt_string):
+    """Format datetime string to WAT timezone."""
+    if not dt_string:
+        return "Unknown"
+    try:
+        # Parse as UTC first
+        dt_utc = datetime.strptime(dt_string, '%Y-%m-%d %H:%M:%S')
+        dt_utc = pytz.utc.localize(dt_utc)
+        # Convert to WAT
+        dt_wat = dt_utc.astimezone(WAT)
+        return dt_wat.strftime('%Y-%m-%d %I:%M %p')
+    except:
+        return dt_string
 # ===== LOCATION CONFIGURATION =====
 # Halls
 MALE_HALLS = ["Daniel", "Dorcas", "Abraham", "Joseph", "Isaac"]
@@ -1091,18 +1119,20 @@ async def send_order_notification(context: ContextTypes.DEFAULT_TYPE, order_data
     logger.info(f"Notifications sent to {success_count}/{total_recipients} recipients")
     return success_count > 0
 
-def prepare_order_notification(order_data):  # SINGULAR
-    """Prepare notification text without markdown formatting."""
+def prepare_order_notification(order_data):
+    """Prepare notification text with PROPER Markdown escaping."""
     # Helper function to safely escape text
     def safe_text(text, max_length=50):
         if not text:
             return "N/A"
         text = str(text)
+        # First escape any Markdown characters
+        text = escape_markdown(text, version=2)
         if len(text) > max_length:
             return text[:max_length] + "..."
         return text
     
-    # Get order details
+    # Get order details with PROPER escaping
     order_id = safe_text(order_data.get('order_id'))
     customer_name = safe_text(order_data.get('telegram_username', order_data.get('telegram_user_id', 'N/A')))
     email = safe_text(order_data.get('customer_email'))
@@ -1129,21 +1159,20 @@ def prepare_order_notification(order_data):  # SINGULAR
     timestamp = safe_text(order_data.get('timestamp', 'N/A'))
     payment_status = safe_text(order_data.get('payment_status', 'pending')).upper()
     
-    # Create notification
-    notification = f"🆕 NEW ORDER ALERT!\n\n"
-    notification += f"📋 Order ID: {order_id}\n"
-    notification += f"👤 Customer: {customer_name}\n"
-    notification += f"📧 Email: {email}\n"
-    notification += f"📍 Location: {location}\n"
-    notification += f"🏠 Type: {'Hostel' if delivery_type == 'hostel' else 'Campus Location'}\n\n"
-    notification += f"🍽️ Items: {food_items}\n\n"
-    notification += f"💰 Amount: {amount_str}\n"
-    notification += f"💳 Payment Status: {payment_status}\n"
-    notification += f"⏰ Order Time: {timestamp}\n\n"
-    notification += f"To view: /order_status {order_id.replace('\\', '')}"
+    # Create notification with PROPER Markdown
+    notification = f"🆕 *NEW ORDER ALERT!*\n\n"
+    notification += f"📋 *Order ID:* `{order_id}`\n"
+    notification += f"👤 *Customer:* {customer_name}\n"
+    notification += f"📧 *Email:* {email}\n"
+    notification += f"📍 *Location:* {location}\n"
+    notification += f"🏠 *Type:* {'Hostel' if delivery_type == 'hostel' else 'Campus Location'}\n\n"
+    notification += f"🍽️ *Items:* {food_items}\n\n"
+    notification += f"💰 *Amount:* {amount_str}\n"
+    notification += f"💳 *Payment Status:* {payment_status}\n"
+    notification += f"⏰ *Order Time:* {timestamp}\n\n"
+    notification += f"To view: `/order_status {order_id.replace('`', '')}`"
     
     return notification
-
 
 def prepare_order_notification_plain(order_data):
     """Same as above but ensures no markdown characters."""
@@ -1163,6 +1192,9 @@ async def send_order_notification(context: ContextTypes.DEFAULT_TYPE, order_data
     success_count = 0
     total_recipients = 0
     
+    # List of groups where bot was kicked (add them here)
+    KICKED_GROUPS = [-1003206857681]  # Add the kicked group ID
+    
     # Send to individual notification admins (can use markdown)
     if NOTIFICATION_ADMINS:
         for admin_id in NOTIFICATION_ADMINS:
@@ -1181,6 +1213,11 @@ async def send_order_notification(context: ContextTypes.DEFAULT_TYPE, order_data
     # Send to notification groups (PLAIN TEXT for bot compatibility)
     if NOTIFICATION_GROUPS:
         for group_id in NOTIFICATION_GROUPS:
+            # Skip kicked groups
+            if group_id in KICKED_GROUPS:
+                logger.warning(f"Skipping kicked group {group_id}")
+                continue
+                
             total_recipients += 1
             try:
                 # Groups get PLAIN TEXT so other bots can read it
@@ -1191,6 +1228,11 @@ async def send_order_notification(context: ContextTypes.DEFAULT_TYPE, order_data
                 )
                 success_count += 1
                 logger.info(f"Notification sent to group {group_id}")
+            except telegram.error.Forbidden as e:
+                if "kicked" in str(e).lower():
+                    logger.error(f"Bot was kicked from group {group_id}. Add to KICKED_GROUPS list.")
+                else:
+                    logger.error(f"Forbidden error for group {group_id}: {e}")
             except Exception as e:
                 logger.error(f"Failed to send to group {group_id}: {e}")
     
@@ -5594,17 +5636,32 @@ def setup_handlers(app: Application):
     # Callback query handlers
     app.add_handler(CallbackQueryHandler(menu_callback, pattern='^menu$'))
     # ... add all your other callback handlers ...
-# ===== MAIN FUNCTION =====
-# ===== MAIN FUNCTION =====
-# ===== ADD THESE IMPORTS AT THE TOP IF NOT ALREADY THERE =====
-# (Add these near the top of your file, with other imports)
-import signal
-import sys
-import time
-import traceback
+def start_health_check_server():
+    """Start a simple HTTP server for Render health checks."""
+    port = int(os.environ.get('PORT', 8080))
+    server = HTTPServer(('0.0.0.0', port), HealthCheckHandler)
+    print(f"✅ Health check server running on port {port}")
+    server.serve_forever()
+
+# In your main function:
+# Start health check in background thread
+health_thread = threading.Thread(target=start_health_check_server, daemon=True)
+health_thread.start()
+print(f"✅ Health check server started on port {os.environ.get('PORT', 8080)}")
 
 # ===== REPLACE YOUR main() FUNCTION WITH THIS =====
 def main():
+# ===== SINGLE INSTANCE CHECK =====
+ import socket
+ try:
+    # Try to bind to a port to ensure only one instance
+    lock_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    lock_socket.bind(('localhost', 65432))  # Use any free port
+    print("✅ Single instance check passed - only one bot running")
+ except socket.error:
+    print("❌ Another instance is already running. Exiting...")
+    sys.exit(1)
+
     """Start the bot with SQLite database."""
     print("=" * 60)
     print("🦁 ZIONBITES BOT - PRODUCTION DEPLOYMENT")
