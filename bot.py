@@ -34,7 +34,7 @@ import re
 import telegram
 import sqlite3
 import threading
-import datetime
+from datetime import datetime
 from telegram.helpers import escape_markdown
 from pathlib import Path
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup
@@ -56,6 +56,9 @@ import traceback
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
+# ===== FIX DATETIME IMPORT =====
+from datetime import datetime
+# ===== END FIX =====
 # ===== WEB SERVER FOR RENDER HEALTH CHECKS =====
 class HealthCheckHandler(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -262,7 +265,7 @@ class MenuManager:
         try:
             data = {
                 'menu_items': menu_items,
-                'last_updated': datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                'last_updated': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),  # FIXED: datetime.now() not datetime.datetime.now()
                 'version': 1
             }
             with open(self.menu_file, 'w', encoding='utf-8') as f:
@@ -5636,12 +5639,6 @@ def setup_handlers(app: Application):
     # Callback query handlers
     app.add_handler(CallbackQueryHandler(menu_callback, pattern='^menu$'))
     # ... add all your other callback handlers ...
-def start_health_check_server():
-    """Start a simple HTTP server for Render health checks."""
-    port = int(os.environ.get('PORT', 8080))
-    server = HTTPServer(('0.0.0.0', port), HealthCheckHandler)
-    print(f"✅ Health check server running on port {port}")
-    server.serve_forever()
 
 # In your main function:
 # Start health check in background thread
