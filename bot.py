@@ -3267,6 +3267,16 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     welcome_text = (
         "🦁 *LMU'S SMART FOOD DELIVERY*\n"
         "*From Menu to Hall in Minutes!*\n\n"
+    )
+    
+    # Add pause warning if orders are paused
+    if ORDERS_PAUSED:
+        welcome_text += "⚠️ *NOTICE: ORDERING IS TEMPORARILY PAUSED*\n\n"
+        welcome_text += "We're currently not accepting new orders.\n"
+        welcome_text += "You can still:\n"
+        welcome_text += "• View menu\n• Check order status\n• Contact support\n\n"
+    
+    welcome_text += (
         "🎓 *Exclusive for LMU Students*\n"
         "🚚 *Fast Hall Delivery*\n"
         "💳 *Secure Flutterwave Payments*\n"
@@ -3822,6 +3832,16 @@ async def proceed_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     
+    # Check if orders are paused
+    if ORDERS_PAUSED:
+        await query.edit_message_text(
+            f"{PAUSE_MESSAGE}\n\n"
+            f"*Your cart has been saved.*\n"
+            f"You can complete your order when we resume operations.",
+            parse_mode='Markdown'
+        )
+        return
+    
     selected_items = context.user_data.get('selected_items', [])
     
     if not selected_items:
@@ -4322,6 +4342,20 @@ async def handle_custom_location_input(update: Update, context: ContextTypes.DEF
 
 async def handle_email(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle email input and create order record with improved payment handling."""
+    
+    # ===== CHECK IF ORDERS ARE PAUSED =====
+    if ORDERS_PAUSED:
+        await update.message.reply_text(
+            f"{PAUSE_MESSAGE}\n\n"
+            f"*Your cart has been saved* but cannot be processed now.\n"
+            f"We'll notify you when ordering resumes.\n\n"
+            f"You can still:\n"
+            f"• View your cart\n• Check order status\n• Contact support",
+            parse_mode='Markdown',
+            reply_markup=get_bottom_menu()
+        )
+        return
+    
     email = update.message.text.strip()
     
     is_valid, error_message = validate_school_email(email)
@@ -4530,7 +4564,7 @@ async def handle_email(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     # Clear cart data
     context.user_data['selected_items'] = []
-
+    
 async def check_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Check Flutterwave payment status and update order record."""
     query = update.callback_query
@@ -5278,6 +5312,10 @@ async def post_init(application: Application):
         BotCommand("debugme", "Debug your own data 🛠️"),
         BotCommand("testpay", "Test Flutterwave payment 🔗"),
         BotCommand("fwstatus", "Check Flutterwave status 🏥"),
+        BotCommand("pause_orders", "Pause all new orders ⏸️"),
+        BotCommand("resume_orders", "Resume normal operations ▶️"),
+        BotCommand("orders_status", "Check order system status 📊"),
+    # ... rest of commands ...
     ]
 
     import asyncio
@@ -5569,6 +5607,9 @@ def main():
     app.add_handler(CommandHandler("chatid", get_chat_id))
     app.add_handler(CommandHandler("test_group", test_group_send))
     app.add_handler(CommandHandler("debug_api", debug_flutterwave_api))
+    app.add_handler(CommandHandler("pause_orders", pause_orders))
+    app.add_handler(CommandHandler("resume_orders", resume_orders))
+    app.add_handler(CommandHandler("orders_status", check_orders_status))
     
     # Menu and cart handlers
     app.add_handler(CallbackQueryHandler(menu_callback, pattern='^menu$'))
@@ -5703,6 +5744,7 @@ if __name__ == '__main__':
         traceback.print_exc()
 
         traceback.print_exc()
+
 
 
 
