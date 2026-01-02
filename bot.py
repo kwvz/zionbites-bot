@@ -101,8 +101,6 @@ except (json.JSONDecodeError, ValueError) as e:
     logger.error(f"Could not parse NOTIFICATION_ADMINS: {e}")
 GROUPS_NO_REPLY = [-1003206857681]    
 
-# If NOTIFICATION_ADMINS is empty but we want all command admins to get notifications,
-# you can uncomment the line below:
 # NOTIFICATION_ADMINS = ADMIN_IDS.copy()
 
 # Separate configuration for group notifications
@@ -5618,11 +5616,6 @@ def main():
     print("🚀 Deploying on Render.com...")
     print("=" * 60)
     
-    # Simple instance check for Render
-    print("✅ Instance check: Starting bot")
-    # Remove or comment out the socket binding code
-    
-    # Rest of your main function continues...    
     # Render-specific logging
     print(f"✅ Environment: Production")
     print(f"✅ Runtime: Python {sys.version}")
@@ -5785,22 +5778,12 @@ def main():
             # ===== END OF HANDLERS =====
             
             # Set admin commands after initialization
-            # ===== END OF HANDLERS =====
-            
-            # Set admin commands after initialization
             app.post_init = post_init
             
             print("🤖 Bot is running and ready!")
-            print("🔄 Starting in POLLING mode...")
+            print("🔄 Starting bot in polling mode...")
             
-            # Clean up any previous webhooks
-            try:
-                await app.bot.delete_webhook()
-                print("✅ Cleared previous webhook")
-            except Exception as e:
-                print(f"⚠️ Note: {e}")
-            
-            # Simple polling - works on Render
+            # Run polling with restart on error
             app.run_polling(
                 allowed_updates=Update.ALL_TYPES,
                 drop_pending_updates=True
@@ -5829,6 +5812,7 @@ def main():
                 break
     
     print("\n🎯 Bot session ended.")
+
         # ===== KEEP THIS AT THE BOTTOM =====
 if __name__ == '__main__':
     print(f"✅ Starting ZionBites Bot")
@@ -5842,4 +5826,3 @@ if __name__ == '__main__':
         print(f"❌ Bot crashed: {e}")
         import traceback
         traceback.print_exc()
-
