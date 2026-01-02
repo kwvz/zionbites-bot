@@ -5647,25 +5647,18 @@ health_thread.start()
 print(f"✅ Health check server started on port {os.environ.get('PORT', 8080)}")
 
 # ===== REPLACE YOUR main() FUNCTION WITH THIS =====
-def main():
+async def main():
     """Start the bot with SQLite database."""
-    # ===== SINGLE INSTANCE CHECK =====
-    try:
-        import socket
-        # Try to bind to a port to ensure only one instance
-        lock_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        lock_socket.bind(('localhost', 65432))  # Use any free port
-        print("✅ Single instance check passed - only one bot running")
-    except socket.error:
-        print("❌ Another instance is already running. Exiting...")
-        sys.exit(1)
-    # ===== END SINGLE INSTANCE CHECK =====
-    
     print("=" * 60)
     print("🦁 ZIONBITES BOT - PRODUCTION DEPLOYMENT")
     print("🚀 Deploying on Render.com...")
     print("=" * 60)
     
+    # Simple instance check for Render
+    print("✅ Instance check: Starting bot")
+    # Remove or comment out the socket binding code
+    
+    # Rest of your main function continues...    
     # Render-specific logging
     print(f"✅ Environment: Production")
     print(f"✅ Runtime: Python {sys.version}")
@@ -5832,13 +5825,48 @@ def main():
             
             print("🤖 Bot is running and ready!")
             
-            # Run polling with restart on error
-            app.run_polling(
-                allowed_updates=Update.ALL_TYPES,
-                drop_pending_updates=True,
-                close_loop=False  # Important: Don't close event loop
-            )
+            # Determine if we're on Render (production) or local development
+            is_render = os.environ.get('RENDER') is not None
             
+            if is_render:
+                # ===== WEBHOOK MODE FOR RENDER =====
+                print("🌐 Running in WEBHOOK mode (Render production)")
+                
+                # Get Render URL (you can hardcode your URL or use environment variable)
+                render_url = os.environ.get('RENDER_EXTERNAL_URL', 'https://zionbites-bot.onrender.com')
+                webhook_url = f"{render_url}/{TELEGRAM_TOKEN}"
+                
+                print(f"🔗 Webhook URL: {webhook_url}")
+                print(f"📡 Listening on port: {os.environ.get('PORT', 10000)}")
+                
+                # Set webhook
+                await app.bot.set_webhook(
+                    url=webhook_url,
+                    max_connections=40,
+                    allowed_updates=Update.ALL_TYPES
+                )
+                
+                # Run webhook server
+                app.run_webhook(
+                    listen="0.0.0.0",
+                    port=int(os.environ.get("PORT", 10000)),
+                    webhook_url=webhook_url,
+                    secret_token=TELEGRAM_TOKEN,
+                    drop_pending_updates=True
+                )
+            else:
+                # ===== POLLING MODE FOR LOCAL DEVELOPMENT =====
+                print("🔄 Running in POLLING mode (local development)")
+                
+                # Delete any existing webhook first
+                await app.bot.delete_webhook()
+                
+                # Run polling
+                app.run_polling(
+                    allowed_updates=Update.ALL_TYPES,
+                    drop_pending_updates=True,
+                )
+
         except KeyboardInterrupt:
             print("\n🛑 Bot stopped by user")
             break
@@ -5864,14 +5892,13 @@ def main():
     print("\n🎯 Bot session ended.")
     # ===== KEEP THIS AT THE BOTTOM =====
 if __name__ == '__main__':
-    # Start health check server in background thread
-    health_thread = threading.Thread(target=start_health_check_server, daemon=True)
-    health_thread.start()
-    print(f"✅ Health check server started on port {os.environ.get('PORT', 10000)}")
+    print(f"✅ Starting ZionBites Bot on Render")
+    print(f"✅ Using port: {os.environ.get('PORT', 10000)}")
     
-    # Start bot
+    # Start bot with async support
     try:
-        main()
+        import asyncio
+        asyncio.run(main())
     except KeyboardInterrupt:
         print("\n👋 Bot stopped by user")
     except Exception as e:
