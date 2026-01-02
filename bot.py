@@ -27,6 +27,7 @@ if 'imghdr' not in sys.modules:
 
 # Now import everything else
 import logging
+import asyncio
 import requests
 import uuid
 import json
@@ -5609,222 +5610,151 @@ def setup_handlers(app: Application):
     # ... add all your other callback handlers ...
 
 # ===== REPLACE YOUR main() FUNCTION WITH THIS =====
-def main():
-    """Main function to run the bot."""
-    # Force delete webhook before starting
+# ===== MAIN EXECUTION =====
+async def main_async():
+    """Async main function to run the bot."""
+    print("🔄 Starting ZionBites Bot...")
+    
+    # 1. Initialize database first
+    init_database()
+    migrate_database()
+    
+    # 2. Create application
+    application = Application.builder().token(TELEGRAM_TOKEN).build()
+    
+    # 3. Register ALL your handlers here
+    # ===== COMMAND HANDLERS =====
+    application.add_handler(CommandHandler("start", start))
+    application.add_handler(CommandHandler("help", help_command))
+    application.add_handler(CommandHandler("pause_orders", pause_orders))
+    application.add_handler(CommandHandler("resume_orders", resume_orders))
+    application.add_handler(CommandHandler("orders_status", check_orders_status))
+    application.add_handler(CommandHandler("report", admin_report))
+    application.add_handler(CommandHandler("deliveries", admin_deliveries))
+    application.add_handler(CommandHandler("update_status", admin_update_status))
+    application.add_handler(CommandHandler("order_status", admin_check_order))
+    application.add_handler(CommandHandler("list_orders", list_orders))
+    application.add_handler(CommandHandler("db_stats", db_stats))
+    application.add_handler(CommandHandler("debug", debug_order))
+    application.add_handler(CommandHandler("debugme", debug_user))
+    application.add_handler(CommandHandler("testpay", test_flutterwave_payment))
+    application.add_handler(CommandHandler("fwstatus", check_flutterwave_status))
+    application.add_handler(CommandHandler("fwdebug", debug_flutterwave_api))
+    application.add_handler(CommandHandler("admin_list", admin_list))
+    application.add_handler(CommandHandler("test_notification", test_notification))
+    application.add_handler(CommandHandler("adminmenu", admin_menu))
+    
+    # ===== CALLBACK HANDLERS =====
+    application.add_handler(CallbackQueryHandler(handle_admin_status_update, pattern="^admin_status_"))
+    application.add_handler(CallbackQueryHandler(admin_view_order, pattern="^admin_status_"))
+    application.add_handler(CallbackQueryHandler(admin_view_menu, pattern="^admin_view_menu$"))
+    application.add_handler(CallbackQueryHandler(admin_add_item, pattern="^admin_add_item$"))
+    application.add_handler(CallbackQueryHandler(admin_edit_item, pattern="^admin_edit_item$"))
+    application.add_handler(CallbackQueryHandler(admin_remove_item, pattern="^admin_remove_item$"))
+    application.add_handler(CallbackQueryHandler(admin_reload_menu, pattern="^admin_reload_menu$"))
+    application.add_handler(CallbackQueryHandler(admin_edit_item_details, pattern="^admin_edit_"))
+    application.add_handler(CallbackQueryHandler(admin_delete_item_confirm, pattern="^admin_delete_"))
+    application.add_handler(CallbackQueryHandler(admin_confirm_delete, pattern="^admin_confirm_delete_"))
+    application.add_handler(CallbackQueryHandler(admin_back, pattern="^admin_back$"))
+    application.add_handler(CallbackQueryHandler(admin_menu, pattern="^admin_menu$"))
+    
+    # ===== ORDER AND CART HANDLERS =====
+    application.add_handler(CallbackQueryHandler(menu_callback, pattern="^menu$"))
+    application.add_handler(CallbackQueryHandler(view_cart, pattern="^view_cart$"))
+    application.add_handler(CallbackQueryHandler(add_items, pattern="^add_items$"))
+    application.add_handler(CallbackQueryHandler(add_item_to_cart, pattern="^add_"))
+    application.add_handler(CallbackQueryHandler(proceed_checkout, pattern="^proceed_checkout$"))
+    application.add_handler(CallbackQueryHandler(clear_cart, pattern="^clear_cart$"))
+    application.add_handler(CallbackQueryHandler(edit_cart, pattern="^edit_cart$"))
+    application.add_handler(CallbackQueryHandler(remove_item, pattern="^remove_"))
+    application.add_handler(CallbackQueryHandler(view_item_details, pattern="^view_"))
+    application.add_handler(CallbackQueryHandler(back_start_callback, pattern="^back_start$"))
+    
+    # ===== LOCATION SELECTION HANDLERS =====
+    application.add_handler(CallbackQueryHandler(select_location_type, pattern="^select_location$"))
+    application.add_handler(CallbackQueryHandler(select_hostel_type, pattern="^hostel_type$"))
+    application.add_handler(CallbackQueryHandler(select_campus_location, pattern="^campus_locations$"))
+    application.add_handler(CallbackQueryHandler(confirm_campus_location, pattern="^campus_loc_"))
+    application.add_handler(CallbackQueryHandler(handle_custom_location, pattern="^custom_location$"))
+    
+    # ===== HOSTEL SELECTION HANDLERS =====
+    application.add_handler(CallbackQueryHandler(male_halls, pattern="^male_halls$"))
+    application.add_handler(CallbackQueryHandler(female_halls, pattern="^female_halls$"))
+    application.add_handler(CallbackQueryHandler(select_block, pattern="^hall_"))
+    application.add_handler(CallbackQueryHandler(select_floor, pattern="^block_"))
+    application.add_handler(CallbackQueryHandler(select_room, pattern="^floor_"))
+    application.add_handler(CallbackQueryHandler(confirm_room, pattern="^room_"))
+    
+    # ===== BACK BUTTON HANDLERS =====
+    application.add_handler(CallbackQueryHandler(back_location_type, pattern="^back_location_type$"))
+    application.add_handler(CallbackQueryHandler(back_male_halls, pattern="^back_to_male_halls$"))
+    application.add_handler(CallbackQueryHandler(back_female_halls, pattern="^back_to_female_halls$"))
+    application.add_handler(CallbackQueryHandler(back_block, pattern="^back_block_"))
+    application.add_handler(CallbackQueryHandler(back_floor, pattern="^back_floor_"))
+    application.add_handler(CallbackQueryHandler(back_hall, pattern="^back_hall$"))
+    
+    # ===== ORDER MANAGEMENT HANDLERS =====
+    application.add_handler(CallbackQueryHandler(my_orders, pattern="^my_orders$"))
+    application.add_handler(CallbackQueryHandler(pending_orders, pattern="^pending_orders$"))
+    application.add_handler(CallbackQueryHandler(completed_orders, pattern="^completed_orders$"))
+    application.add_handler(CallbackQueryHandler(all_orders, pattern="^all_orders$"))
+    application.add_handler(CallbackQueryHandler(order_details, pattern="^order_details_"))
+    application.add_handler(CallbackQueryHandler(order_details, pattern="^payment_details_"))
+    application.add_handler(CallbackQueryHandler(pending_payments, pattern="^pending_payments$"))
+    application.add_handler(CallbackQueryHandler(leave_feedback, pattern="^feedback_"))
+    application.add_handler(CallbackQueryHandler(handle_feedback_rating, pattern="^rate_"))
+    
+    # ===== PAYMENT HANDLERS =====
+    application.add_handler(CallbackQueryHandler(check_status, pattern="^check_status$"))
+    application.add_handler(CallbackQueryHandler(check_status, pattern="^check_specific_"))
+    application.add_handler(CallbackQueryHandler(generate_new_payment_link, pattern="^new_payment_"))
+    application.add_handler(CallbackQueryHandler(cancel_order, pattern="^cancel_order_"))
+    application.add_handler(CallbackQueryHandler(confirm_cancel_order, pattern="^confirm_cancel_"))
+    # application.add_handler(CallbackQueryHandler(retry_payment, pattern="^retry_payment_"))
+    
+    # ===== MESSAGE HANDLER =====
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+    
+    # ===== ERROR HANDLER =====
+    application.add_error_handler(error_handler)
+    
+    # ===== POST INIT =====
+    application.post_init = set_admin_commands
+    
+    # 4. Delete any existing webhook FIRST
+    print("🗑️ Deleting any existing webhook...")
     try:
-        bot = Bot(token=TELEGRAM_TOKEN)
-        bot.delete_webhook()
-        print("✅ Webhook deleted")
+        await application.bot.delete_webhook()
+        print("✅ Webhook deleted successfully")
     except Exception as e:
         print(f"⚠️ Could not delete webhook: {e}")
     
-    # ... rest of your existing code ...
-    """Start the bot with SQLite database."""
-    print("=" * 60)
-    print("🦁 ZIONBITES BOT - PRODUCTION DEPLOYMENT")
-    print("🚀 Deploying on Render.com...")
-    print("=" * 60)
+    # 5. Start the bot with polling
+    print("🤖 Starting polling...")
+    await application.initialize()
+    await application.start()
     
-    # Render-specific logging
-    print(f"✅ Environment: Production")
-    print(f"✅ Runtime: Python {sys.version}")
+    # Start polling with proper settings for Render
+    await application.updater.start_polling(
+        poll_interval=2.0,  # 2 seconds between polls
+        timeout=30,         # 30 second timeout
+        drop_pending_updates=True,  # Clear any queued updates
+        allowed_updates=Update.ALL_TYPES
+    )
     
-    # Check environment variables
-    if not TELEGRAM_TOKEN:
-        print("❌ CRITICAL ERROR: TELEGRAM_TOKEN not found!")
-        print("Please set TELEGRAM_TOKEN in Render environment variables")
-        return
+    print("✅ ZionBites Bot is now running!")
+    print("📊 Ready to accept orders and commands")
     
-    if not FLUTTERWAVE_SECRET_KEY:
-        print("❌ CRITICAL ERROR: FLUTTERWAVE_SECRET_KEY not found!")
-        print("Please set FLUTTERWAVE_SECRET_KEY in Render environment variables")
-        return
-    
-    print(f"✅ Bot Username: {BOT_USERNAME}")
-    print(f"✅ Delivery Fee: ₦{DELIVERY_FEE:,}")
-    print(f"✅ Allowed Email Domain: {ALLOWED_DOMAIN}")
-    
-    print("\n📁 Initializing SQLite database...")
-    init_database()
-    
-    print("\n🔄 Running database migration...")
-    migrate_database()
-    
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute('SELECT COUNT(*) as count FROM orders')
-        order_count = cursor.fetchone()['count']
-        conn.close()
-        print(f"✅ Database ready with {order_count} existing orders")
-    except Exception as e:
-        print(f"⚠️  Note: {e}")
-        print("✅ Database initialized successfully")
-    
-    print("✅ Bot starting...")
-    
-    # Set up signal handlers for graceful shutdown
-    def signal_handler(signum, frame):
-        """Handle shutdown signals gracefully."""
-        print(f"\n⚠️ Received signal {signum}, shutting down gracefully...")
-        sys.exit(0)
-    
-    signal.signal(signal.SIGTERM, signal_handler)
-    signal.signal(signal.SIGINT, signal_handler)
-    
-    # Main bot loop with automatic restart
-    restart_count = 0
-    max_restarts = 10
-    
-    while restart_count < max_restarts:
-        try:
-            print(f"\n🔄 Bot attempt {restart_count + 1}/{max_restarts}")
-            
-            # Build the application
-            app = Application.builder() \
-                .token(TELEGRAM_TOKEN) \
-                .read_timeout(30) \
-                .write_timeout(30) \
-                .connect_timeout(30) \
-                .pool_timeout(30) \
-                .concurrent_updates(True) \
-                .build()
-            
-            # ===== ADD ALL YOUR HANDLERS HERE =====
-            app.add_error_handler(error_handler)
-            
-            # Command handlers
-            app.add_handler(CommandHandler("start", start))
-            app.add_handler(CommandHandler("help", help_command))
-            app.add_handler(CommandHandler("report", admin_report))
-            app.add_handler(CommandHandler("deliveries", admin_deliveries))
-            app.add_handler(CommandHandler("update_status", admin_update_status))
-            app.add_handler(CommandHandler("order_status", admin_check_order))
-            app.add_handler(CommandHandler("myorders", my_orders))
-            app.add_handler(CommandHandler("debug", debug_order))
-            app.add_handler(CommandHandler("debugme", debug_user))
-            app.add_handler(CommandHandler("list_orders", list_orders))
-            app.add_handler(CommandHandler("db_stats", db_stats))
-            app.add_handler(CommandHandler("adminmenu", admin_menu))
-            app.add_handler(CommandHandler("testpay", test_flutterwave_payment))
-            app.add_handler(CommandHandler("fwstatus", check_flutterwave_status))
-            app.add_handler(CommandHandler("debugpay", debug_payment_link))
-            app.add_handler(CallbackQueryHandler(admin_view_order, pattern='^admin_status_.*_(view|update)$'))
-            app.add_handler(CallbackQueryHandler(admin_deliveries, pattern='^admin_deliveries_view$'))
-            app.add_handler(CallbackQueryHandler(admin_report, pattern='^admin_home$'))
-            app.add_handler(CommandHandler("admin_list", admin_list))
-            app.add_handler(CommandHandler("test_notify", test_notification))
-            app.add_handler(CommandHandler("check_groups", check_group_access))
-            app.add_handler(CommandHandler("chatid", get_chat_id))
-            app.add_handler(CommandHandler("test_group", test_group_send))
-            app.add_handler(CommandHandler("debug_api", debug_flutterwave_api))
-            app.add_handler(CommandHandler("pause_orders", pause_orders))
-            app.add_handler(CommandHandler("resume_orders", resume_orders))
-            app.add_handler(CommandHandler("orders_status", check_orders_status))
-            
-            # Menu and cart handlers
-            app.add_handler(CallbackQueryHandler(menu_callback, pattern='^menu$'))
-            app.add_handler(CallbackQueryHandler(view_cart, pattern='^view_cart$'))
-            app.add_handler(CallbackQueryHandler(add_items, pattern='^add_items$'))
-            app.add_handler(CallbackQueryHandler(proceed_checkout, pattern='^proceed_checkout$'))
-            app.add_handler(CallbackQueryHandler(clear_cart, pattern='^clear_cart$'))
-            app.add_handler(CallbackQueryHandler(edit_cart, pattern='^edit_cart$'))
-            app.add_handler(CallbackQueryHandler(view_item_details, pattern='^view_.*'))
-            app.add_handler(CallbackQueryHandler(add_item_to_cart, pattern='^add_.*'))
-            app.add_handler(CallbackQueryHandler(remove_item, pattern='^remove_.*'))
-            app.add_handler(CallbackQueryHandler(select_location_type, pattern='^select_location_type$'))
-            app.add_handler(CallbackQueryHandler(select_hostel_type, pattern='^hostel_type$'))
-            app.add_handler(CallbackQueryHandler(select_campus_location, pattern='^campus_locations$'))
-            app.add_handler(CallbackQueryHandler(confirm_campus_location, pattern='^campus_loc_.*'))
-            app.add_handler(CallbackQueryHandler(handle_custom_location, pattern='^custom_location$'))
-            
-            # Hostel selection flow - ALL handlers needed:
-            app.add_handler(CallbackQueryHandler(male_halls, pattern='^male_halls$'))
-            app.add_handler(CallbackQueryHandler(female_halls, pattern='^female_halls$'))
-            app.add_handler(CallbackQueryHandler(select_block, pattern='^hall_.*'))
-            app.add_handler(CallbackQueryHandler(select_floor, pattern='^block_.*'))
-            app.add_handler(CallbackQueryHandler(select_room, pattern='^floor_.*'))
-            app.add_handler(CallbackQueryHandler(confirm_room, pattern='^room_.*'))
+    # Keep the bot running forever
+    await asyncio.Event().wait()
 
-            # Back button handlers:
-            app.add_handler(CallbackQueryHandler(back_block, pattern='^back_block_.*'))
-            app.add_handler(CallbackQueryHandler(back_floor, pattern='^back_floor_.*'))
-            app.add_handler(CallbackQueryHandler(back_male_halls, pattern='^back_to_male_halls$'))
-            app.add_handler(CallbackQueryHandler(back_female_halls, pattern='^back_to_female_halls$'))
-            app.add_handler(CallbackQueryHandler(back_location_type, pattern='^back_location_type$')) 
-            app.add_handler(CallbackQueryHandler(back_hall, pattern='^back_hall$'))
-            app.add_handler(CallbackQueryHandler(back_start_callback, pattern='^back_start$'))
-            app.add_handler(CallbackQueryHandler(admin_menu, pattern='^admin_menu$'))
-            app.add_handler(CallbackQueryHandler(admin_view_menu, pattern='^admin_view_menu$'))
-            app.add_handler(CallbackQueryHandler(admin_add_item, pattern='^admin_add_item$'))
-            app.add_handler(CallbackQueryHandler(admin_edit_item, pattern='^admin_edit_item$'))
-            app.add_handler(CallbackQueryHandler(admin_edit_item_details, pattern='^admin_edit_.*'))
-            app.add_handler(CallbackQueryHandler(admin_remove_item, pattern='^admin_remove_item$'))
-            app.add_handler(CallbackQueryHandler(admin_delete_item_confirm, pattern='^admin_delete_.*'))
-            app.add_handler(CallbackQueryHandler(admin_confirm_delete, pattern='^admin_confirm_delete_.*'))
-            app.add_handler(CallbackQueryHandler(admin_reload_menu, pattern='^admin_reload_menu$'))
-            app.add_handler(CallbackQueryHandler(admin_back, pattern='^admin_back$'))
-            app.add_handler(CallbackQueryHandler(handle_admin_status_update, pattern='^admin_status_.*'))
-            app.add_handler(CallbackQueryHandler(my_orders, pattern='^my_orders$'))
-            app.add_handler(CallbackQueryHandler(pending_orders, pattern='^pending_orders$'))
-            app.add_handler(CallbackQueryHandler(completed_orders, pattern='^completed_orders$'))
-            app.add_handler(CallbackQueryHandler(all_orders, pattern='^all_orders$'))
-            app.add_handler(CallbackQueryHandler(order_details, pattern='^order_details_.*'))
-            app.add_handler(CallbackQueryHandler(order_details, pattern='^payment_details_.*'))
-            app.add_handler(CallbackQueryHandler(leave_feedback, pattern='^feedback_.*'))
-            app.add_handler(CallbackQueryHandler(handle_feedback_rating, pattern='^rate_.*'))
-            app.add_handler(CallbackQueryHandler(check_status, pattern='^check_status$'))
-            app.add_handler(CallbackQueryHandler(generate_new_payment_link, pattern='^new_payment_.*'))
-            app.add_handler(CallbackQueryHandler(cancel_order, pattern='^cancel_order_.*'))
-            app.add_handler(CallbackQueryHandler(confirm_cancel_order, pattern='^confirm_cancel_.*'))
-            app.add_handler(CallbackQueryHandler(pending_payments, pattern='^pending_payments$'))
-            app.add_handler(CallbackQueryHandler(check_status, pattern='^check_specific_.*'))
-            app.add_handler(CallbackQueryHandler(test_no_reply, pattern='^test_no_reply$'))
-            
-            # Message handler for all text messages
-            app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+def main():
+    """Main entry point."""
+    # Run the async main function
+    asyncio.run(main_async())
 
-            # ===== END OF HANDLERS =====
-            
-            # Set admin commands after initialization
-            app.post_init = post_init
-            
-            print("🤖 Bot is running and ready!")
-            print("🔄 Starting bot in polling mode...")
-            
-            # Run polling with restart on error
-            app.run_polling(
-                allowed_updates=Update.ALL_TYPES,
-                drop_pending_updates=True
-            )
-            
-        except KeyboardInterrupt:
-            print("\n🛑 Bot stopped by user")
-            break
-        except Exception as e:
-            error_msg = str(e)
-            print(f"❌ Bot error: {error_msg}")
-            
-            if "Event loop is closed" in error_msg:
-                print("⚠️ Event loop closed (normal during restart)")
-            else:
-                print("📋 Full error traceback:")
-                traceback.print_exc()
-            
-            restart_count += 1
-            
-            if restart_count < max_restarts:
-                print(f"🔄 Restarting bot in 5 seconds... ({restart_count}/{max_restarts})")
-                time.sleep(5)
-            else:
-                print(f"❌ Maximum restart attempts ({max_restarts}) reached. Exiting.")
-                break
-    
-    print("\n🎯 Bot session ended.")
-
-        # ===== KEEP THIS AT THE BOTTOM =====
 if __name__ == '__main__':
+    main()
     print(f"✅ Starting ZionBites Bot")
     
     # Start bot
