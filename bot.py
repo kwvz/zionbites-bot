@@ -5821,52 +5821,27 @@ async def main():
             # ===== END OF HANDLERS =====
             
             # Set admin commands after initialization
+            # ===== END OF HANDLERS =====
+            
+            # Set admin commands after initialization
             app.post_init = post_init
             
             print("🤖 Bot is running and ready!")
+            print("🔄 Starting in POLLING mode...")
             
-            # Determine if we're on Render (production) or local development
-            is_render = os.environ.get('RENDER') is not None
-            
-            if is_render:
-                # ===== WEBHOOK MODE FOR RENDER =====
-                print("🌐 Running in WEBHOOK mode (Render production)")
-                
-                # Get Render URL (you can hardcode your URL or use environment variable)
-                render_url = os.environ.get('RENDER_EXTERNAL_URL', 'https://zionbites-bot.onrender.com')
-                webhook_url = f"{render_url}/{TELEGRAM_TOKEN}"
-                
-                print(f"🔗 Webhook URL: {webhook_url}")
-                print(f"📡 Listening on port: {os.environ.get('PORT', 10000)}")
-                
-                # Set webhook
-                await app.bot.set_webhook(
-                    url=webhook_url,
-                    max_connections=40,
-                    allowed_updates=Update.ALL_TYPES
-                )
-                
-                # Run webhook server
-                app.run_webhook(
-                    listen="0.0.0.0",
-                    port=int(os.environ.get("PORT", 10000)),
-                    webhook_url=webhook_url,
-                    secret_token=TELEGRAM_TOKEN,
-                    drop_pending_updates=True
-                )
-            else:
-                # ===== POLLING MODE FOR LOCAL DEVELOPMENT =====
-                print("🔄 Running in POLLING mode (local development)")
-                
-                # Delete any existing webhook first
+            # Clean up any previous webhooks
+            try:
                 await app.bot.delete_webhook()
-                
-                # Run polling
-                app.run_polling(
-                    allowed_updates=Update.ALL_TYPES,
-                    drop_pending_updates=True,
-                )
-
+                print("✅ Cleared previous webhook")
+            except Exception as e:
+                print(f"⚠️ Note: {e}")
+            
+            # Simple polling - works on Render
+            app.run_polling(
+                allowed_updates=Update.ALL_TYPES,
+                drop_pending_updates=True
+            )
+            
         except KeyboardInterrupt:
             print("\n🛑 Bot stopped by user")
             break
@@ -5890,15 +5865,13 @@ async def main():
                 break
     
     print("\n🎯 Bot session ended.")
-    # ===== KEEP THIS AT THE BOTTOM =====
+        # ===== KEEP THIS AT THE BOTTOM =====
 if __name__ == '__main__':
-    print(f"✅ Starting ZionBites Bot on Render")
-    print(f"✅ Using port: {os.environ.get('PORT', 10000)}")
+    print(f"✅ Starting ZionBites Bot")
     
-    # Start bot with async support
+    # Start bot
     try:
-        import asyncio
-        asyncio.run(main())
+        main()
     except KeyboardInterrupt:
         print("\n👋 Bot stopped by user")
     except Exception as e:
