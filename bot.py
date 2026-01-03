@@ -461,7 +461,7 @@ def get_db_connection():
 # ===== HELPER FUNCTIONS =====
 def generate_order_id():
     """Generate consistent order ID."""
-    date_str = datetime.strptime.strftime('%Y%m%d')
+    date_str = datetime.now().strftime('%Y%m%d')
     random_part = uuid.uuid4().hex[:6].upper()
     return f"ZION-{date_str}-{random_part}"
 
@@ -5904,4 +5904,5 @@ if __name__ == '__main__':
         print(f"❌ Fatal error: {e}")
         traceback.print_exc()
         sys.exit(1)
+
 
