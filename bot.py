@@ -1538,7 +1538,7 @@ def is_admin(user_id):
     return is_command_admin(user_id)
 
 async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Admin callback to view specific order from notification."""
+    """Admin callback to view specific order from notification - UPDATED WITH PIPE SEPARATOR"""
     query = update.callback_query
     await query.answer()
     
@@ -1550,14 +1550,28 @@ async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not callback_data.startswith('admin_status_'):
         return
     
-    # Extract order_id
+    # Extract order_id - handle both old and new formats
     data_part = callback_data[13:]
-    if '_view' in data_part:
-        order_id = data_part.replace('_view', '')
-    elif '_update' in data_part:
-        order_id = data_part.replace('_update', '')
+    
+    # Check if it has pipe separator (new format)
+    if '|' in data_part:
+        if '_view' in data_part:
+            # Remove '_view' from the end, then split by pipe
+            order_id = data_part.replace('_view', '').split('|')[0]
+        elif '_update' in data_part:
+            # Remove '_update' from the end, then split by pipe
+            order_id = data_part.replace('_update', '').split('|')[0]
+        else:
+            # Just split by pipe
+            order_id = data_part.split('|')[0]
     else:
-        order_id = data_part
+        # Old format with underscores
+        if '_view' in data_part:
+            order_id = data_part.replace('_view', '')
+        elif '_update' in data_part:
+            order_id = data_part.replace('_update', '')
+        else:
+            order_id = data_part
     
     order = get_order_by_id(order_id)
     
@@ -1601,18 +1615,18 @@ async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if order.get('delivery_end_time'):
         message += f"✅ *Delivered At:* {order.get('delivery_end_time')}\n"
     
-    # Add status update buttons
+    # UPDATED: Use pipe separator for status update buttons
     keyboard = []
     
-    if callback_data.endswith('_update'):
-        # Status update buttons
+    if callback_data.endswith('_update') or '|' in callback_data:
+        # Status update buttons with pipe separator
         keyboard.append([
-            InlineKeyboardButton("🛒 Preparing", callback_data=f'admin_status_{order_id}_preparing'),
-            InlineKeyboardButton("🚚 In Delivery", callback_data=f'admin_status_{order_id}_in_delivery')
+            InlineKeyboardButton("🛒 Preparing", callback_data=f'admin_status_{order_id}|preparing'),
+            InlineKeyboardButton("🚚 In Delivery", callback_data=f'admin_status_{order_id}|in_delivery')
         ])
         keyboard.append([
-            InlineKeyboardButton("✅ Delivered", callback_data=f'admin_status_{order_id}_delivered'),
-            InlineKeyboardButton("❌ Cancelled", callback_data=f'admin_status_{order_id}_cancelled')
+            InlineKeyboardButton("✅ Delivered", callback_data=f'admin_status_{order_id}|delivered'),
+            InlineKeyboardButton("❌ Cancelled", callback_data=f'admin_status_{order_id}|cancelled')
         ])
     
     keyboard.append([
@@ -1727,7 +1741,7 @@ async def admin_deliveries(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(message)
 
 async def admin_update_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Admin command to update delivery status."""
+    """Admin command to update delivery status - UPDATED WITH PIPE SEPARATOR"""
     user_id = update.message.from_user.id
     
     if not is_command_admin(user_id):
@@ -1749,7 +1763,7 @@ async def admin_update_status(update: Update, context: ContextTypes.DEFAULT_TYPE
     await process_order_status_update(update, context, order_id)
 
 async def process_order_status_update(update: Update, context: ContextTypes.DEFAULT_TYPE, search_term):
-    """Process order status update after getting order ID."""
+    """Process order status update after getting order ID - UPDATED WITH PIPE SEPARATOR"""
     order = search_order(search_term)
     
     if not order:
@@ -1783,14 +1797,15 @@ async def process_order_status_update(update: Update, context: ContextTypes.DEFA
         'Unknown'
     )
 
+    # UPDATED: Use pipe separator instead of underscore
     keyboard = [
         [
-            InlineKeyboardButton("🛒 Preparing", callback_data=f'admin_status_{order_id}_preparing'),
-            InlineKeyboardButton("🚚 In Delivery", callback_data=f'admin_status_{order_id}_in_delivery')
+            InlineKeyboardButton("🛒 Preparing", callback_data=f'admin_status_{order_id}|preparing'),
+            InlineKeyboardButton("🚚 In Delivery", callback_data=f'admin_status_{order_id}|in_delivery')
         ],
         [
-            InlineKeyboardButton("✅ Delivered", callback_data=f'admin_status_{order_id}_delivered'),
-            InlineKeyboardButton("❌ Cancelled", callback_data=f'admin_status_{order_id}_cancelled')
+            InlineKeyboardButton("✅ Delivered", callback_data=f'admin_status_{order_id}|delivered'),
+            InlineKeyboardButton("❌ Cancelled", callback_data=f'admin_status_{order_id}|cancelled')
         ]
     ]
 
@@ -1812,7 +1827,7 @@ async def process_order_status_update(update: Update, context: ContextTypes.DEFA
     )
 
 async def admin_check_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Admin command to check specific order status with better search."""
+    """Admin command to check specific order status with better search - UPDATED WITH PIPE SEPARATOR"""
     user_id = update.message.from_user.id
     
     if not is_command_admin(user_id):
@@ -1875,14 +1890,15 @@ async def admin_check_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if order.get('delivery_end_time'):
         message += f"✅ Delivered At: {order.get('delivery_end_time')}\n"
     
+    # UPDATED: Use pipe separator
     keyboard = [
         [
-            InlineKeyboardButton("🛒 Preparing", callback_data=f'admin_status_{order_id}_preparing'),
-            InlineKeyboardButton("🚚 In Delivery", callback_data=f'admin_status_{order_id}_in_delivery')
+            InlineKeyboardButton("🛒 Preparing", callback_data=f'admin_status_{order_id}|preparing'),
+            InlineKeyboardButton("🚚 In Delivery", callback_data=f'admin_status_{order_id}|in_delivery')
         ],
         [
-            InlineKeyboardButton("✅ Delivered", callback_data=f'admin_status_{order_id}_delivered'),
-            InlineKeyboardButton("❌ Cancelled", callback_data=f'admin_status_{order_id}_cancelled')
+            InlineKeyboardButton("✅ Delivered", callback_data=f'admin_status_{order_id}|delivered'),
+            InlineKeyboardButton("❌ Cancelled", callback_data=f'admin_status_{order_id}|cancelled')
         ]
     ]
     
@@ -2279,7 +2295,7 @@ async def handle_edit_item_input(update: Update, context: ContextTypes.DEFAULT_T
             )
 
 async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle admin status update callback - SIMPLE FIX"""
+    """Handle admin status update callback with PIPE separator."""
     query = update.callback_query
     await query.answer()
 
@@ -2290,60 +2306,66 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
         return
 
     try:
-        # Extract the full data after 'admin_status_'
-        full_data = callback_data[13:]
+        # Remove 'admin_status_' prefix
+        # Format: admin_status_ORDER-ID|STATUS
+        data_part = callback_data[13:]  # 'admin_status_' is 13 characters
         
-        logger.info(f"Processing: {callback_data}")
-        logger.info(f"Full data: {full_data}")
+        logger.info(f"Processing callback: {callback_data}")
+        logger.info(f"Data part: {data_part}")
         
-        # List of possible status endings
-        status_endings = [
-            ('_in_delivery', 'in_delivery'),
-            ('_preparing', 'preparing'),
-            ('_delivered', 'delivered'),
-            ('_cancelled', 'cancelled')
-        ]
-        
-        order_id = None
-        new_status = None
-        
-        # Try each status ending
-        for ending, status in status_endings:
-            if full_data.endswith(ending):
-                # Remove the ending to get order ID
-                order_id = full_data[:-len(ending)]
-                new_status = status
-                logger.info(f"Found: Order ID='{order_id}', Status='{new_status}'")
-                break
-        
-        # If no match found, show error
-        if not order_id or not new_status:
-            logger.error(f"Could not parse callback data: {callback_data}")
+        # Split by pipe separator
+        if '|' not in data_part:
             await query.edit_message_text(
-                f"❌ *Could not parse callback data*\n\n"
-                f"Raw data: `{callback_data}`\n\n"
-                f"Please use command instead:\n"
-                f"`/update_status ORDER-ID`",
+                f"❌ Invalid callback format.\n\n"
+                f"Raw: `{callback_data}`\n"
+                f"Expected format: admin_status_ORDER-ID|STATUS",
                 parse_mode='Markdown'
             )
             return
         
-        # Verify order exists
+        # Split into order_id and status
+        parts = data_part.split('|')
+        if len(parts) != 2:
+            await query.edit_message_text(
+                f"❌ Invalid format.\n\n"
+                f"Expected: ORDER-ID|STATUS\n"
+                f"Got: {data_part}",
+                parse_mode='Markdown'
+            )
+            return
+        
+        order_id, new_status = parts
+        
+        # Clean up any trailing/leading whitespace
+        order_id = order_id.strip()
+        new_status = new_status.strip()
+        
+        logger.info(f"Parsed: Order ID='{order_id}', Status='{new_status}'")
+        
+        # Verify the order exists
         order = get_order_by_id(order_id)
         
         if not order:
-            # Try alternative search
-            order = search_order(order_id)
-            if not order:
-                await query.edit_message_text(
-                    f"❌ *Order Not Found*\n\n"
-                    f"Order ID: `{order_id}`\n\n"
-                    f"Check the order ID and try again.",
-                    parse_mode='Markdown'
-                )
-                return
+            await query.edit_message_text(
+                f"❌ *Order Not Found*\n\n"
+                f"Order ID: `{order_id}`\n\n"
+                f"Check the order ID and try again, or use `/update_status {order_id}`",
+                parse_mode='Markdown'
+            )
+            return
         
-        # Update status
+        # Validate the status
+        valid_statuses = ['preparing', 'in_delivery', 'delivered', 'cancelled']
+        if new_status not in valid_statuses:
+            await query.edit_message_text(
+                f"❌ *Invalid Status*\n\n"
+                f"Status: `{new_status}`\n"
+                f"Valid statuses: {', '.join(valid_statuses)}",
+                parse_mode='Markdown'
+            )
+            return
+        
+        # Update the delivery status
         success = await update_delivery_status(context, order_id, new_status)
         
         if success:
@@ -2367,17 +2389,18 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
         else:
             await query.edit_message_text(
                 f"❌ *Failed to Update*\n\n"
-                f"Could not update order status.\n"
-                f"Please try again or contact support.",
+                f"Could not update order {order_id}.\n"
+                f"Please try again.",
                 parse_mode='Markdown'
             )
             
     except Exception as e:
-        logger.error(f"Error updating status: {e}", exc_info=True)
+        logger.error(f"Error in handle_admin_status_update: {e}", exc_info=True)
         await query.edit_message_text(
             f"❌ *Error*\n\n"
-            f"An error occurred: {str(e)}\n\n"
-            f"Please use command: `/update_status ORDER-ID`",
+            f"Error: {str(e)}\n\n"
+            f"Please use the command instead:\n"
+            f"`/update_status ORDER-ID`",
             parse_mode='Markdown'
         )
                 
