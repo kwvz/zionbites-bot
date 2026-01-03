@@ -2279,7 +2279,7 @@ async def handle_edit_item_input(update: Update, context: ContextTypes.DEFAULT_T
             )
 
 async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle admin status update callback - SIMPLE AND EFFECTIVE FIX"""
+    """Handle admin status update callback - SIMPLE FIX"""
     query = update.callback_query
     await query.answer()
 
@@ -2290,14 +2290,15 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
         return
 
     try:
-        # Remove 'admin_status_' prefix
-        data = callback_data[13:]  # 'admin_status_' is 13 characters
+        # Extract the full data after 'admin_status_'
+        full_data = callback_data[13:]
         
-        logger.info(f"Processing callback: {callback_data}")
+        logger.info(f"Processing: {callback_data}")
+        logger.info(f"Full data: {full_data}")
         
-        # Define status suffixes to check (IN THIS SPECIFIC ORDER)
-        status_suffixes = [
-            ('_in_delivery', 'in_delivery'),    # Check LONGEST first
+        # List of possible status endings
+        status_endings = [
+            ('_in_delivery', 'in_delivery'),
             ('_preparing', 'preparing'),
             ('_delivered', 'delivered'),
             ('_cancelled', 'cancelled')
@@ -2306,37 +2307,43 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
         order_id = None
         new_status = None
         
-        # Check each status suffix
-        for suffix, status in status_suffixes:
-            if data.endswith(suffix):
-                order_id = data[:-len(suffix)]  # Remove suffix to get order ID
+        # Try each status ending
+        for ending, status in status_endings:
+            if full_data.endswith(ending):
+                # Remove the ending to get order ID
+                order_id = full_data[:-len(ending)]
                 new_status = status
                 logger.info(f"Found: Order ID='{order_id}', Status='{new_status}'")
                 break
         
+        # If no match found, show error
         if not order_id or not new_status:
-            # If we couldn't parse, show the raw data
+            logger.error(f"Could not parse callback data: {callback_data}")
             await query.edit_message_text(
-                f"❌ Could not parse callback data.\n\n"
-                f"Raw: `{callback_data}`\n"
-                f"Try using /update_status command instead.",
+                f"❌ *Could not parse callback data*\n\n"
+                f"Raw data: `{callback_data}`\n\n"
+                f"Please use command instead:\n"
+                f"`/update_status ORDER-ID`",
                 parse_mode='Markdown'
             )
             return
         
-        # Now verify the order exists
+        # Verify order exists
         order = get_order_by_id(order_id)
         
         if not order:
-            await query.edit_message_text(
-                f"❌ *Order Not Found*\n\n"
-                f"Order ID: `{order_id}`\n\n"
-                f"Check the order ID and try again, or use /update_status command.",
-                parse_mode='Markdown'
-            )
-            return
+            # Try alternative search
+            order = search_order(order_id)
+            if not order:
+                await query.edit_message_text(
+                    f"❌ *Order Not Found*\n\n"
+                    f"Order ID: `{order_id}`\n\n"
+                    f"Check the order ID and try again.",
+                    parse_mode='Markdown'
+                )
+                return
         
-        # Update the delivery status
+        # Update status
         success = await update_delivery_status(context, order_id, new_status)
         
         if success:
@@ -2354,26 +2361,26 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
                 f"📋 Order ID: `{order_id}`\n"
                 f"📍 Location: {location}\n"
                 f"🔄 New Status: {status_display}\n\n"
-                f"Customer notified.",
+                f"Customer has been notified.",
                 parse_mode='Markdown'
             )
         else:
             await query.edit_message_text(
                 f"❌ *Failed to Update*\n\n"
-                f"Could not update order {order_id}.\n"
-                f"Please try again.",
+                f"Could not update order status.\n"
+                f"Please try again or contact support.",
                 parse_mode='Markdown'
             )
             
     except Exception as e:
-        logger.error(f"Error in handle_admin_status_update: {e}")
+        logger.error(f"Error updating status: {e}", exc_info=True)
         await query.edit_message_text(
             f"❌ *Error*\n\n"
-            f"Error: {str(e)}\n\n"
-            f"Please use /update_status command instead.",
+            f"An error occurred: {str(e)}\n\n"
+            f"Please use command: `/update_status ORDER-ID`",
             parse_mode='Markdown'
         )
-        
+                
 async def list_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """List all order IDs for debugging."""
     if not is_command_admin(update.message.from_user.id):
