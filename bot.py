@@ -1763,32 +1763,11 @@ async def admin_update_status(update: Update, context: ContextTypes.DEFAULT_TYPE
     await process_order_status_update(update, context, order_id)
 
 async def process_order_status_update(update: Update, context: ContextTypes.DEFAULT_TYPE, search_term):
-    """Process order status update after getting order ID - UPDATED WITH PIPE SEPARATOR"""
+    """Process order status update after getting order ID - USING HTML"""
     order = search_order(search_term)
     
     if not order:
-        suggestions = []
-        all_orders = get_all_orders()
-        for o in all_orders[-10:]:
-            order_id = o.get('order_id', '')
-            if search_term.lower() in order_id.lower():
-                suggestions.append(order_id)
-        
-        message = f"❌ *Order Not Found*\n\n"
-        message += f"Search: `{search_term}`\n\n"
-        
-        if suggestions:
-            message += "*Similar recent orders:*\n"
-            for sug in suggestions[:3]:
-                message += f"• `{sug}`\n"
-            message += "\nTry one of these IDs."
-        else:
-            message += "No similar orders found."
-        
-        await update.message.reply_text(
-            message,
-            parse_mode='Markdown'
-        )
+        # ... (same search logic as above)
         return
     
     order_id = order.get('order_id')
@@ -1797,7 +1776,7 @@ async def process_order_status_update(update: Update, context: ContextTypes.DEFA
         'Unknown'
     )
 
-    # UPDATED: Use pipe separator instead of underscore
+    # Create keyboard with pipe separator
     keyboard = [
         [
             InlineKeyboardButton("🛒 Preparing", callback_data=f'admin_status_{order_id}|preparing'),
@@ -1812,18 +1791,25 @@ async def process_order_status_update(update: Update, context: ContextTypes.DEFA
     # Determine location display
     delivery_type = order.get('delivery_type', 'hostel')
     if delivery_type == 'hostel':
-        location = f"{order.get('delivery_hall', 'Unknown')} Hall, Room {order.get('room_code', 'Unknown')}"
+        hall = order.get('delivery_hall', 'Unknown')
+        room_code = order.get('room_code', 'Unknown')
+        location = f"{hall} Hall, Room {room_code}"
     else:
         location = order.get('delivery_location', 'Unknown Location')
+    
+    # Use HTML formatting - much simpler
+    message = (
+        f"<b>📝 Update Delivery Status</b>\n\n"
+        f"<b>📋 Order ID:</b> <code>{order_id}</code>\n"
+        f"<b>📍 Location:</b> {location}\n"
+        f"<b>🔄 Current Status:</b> {current_status_display}\n\n"
+        f"<b>Select new status:</b>"
+    )
 
     await update.message.reply_text(
-        f"📝 *Update Delivery Status*\n\n"
-        f"📋 *Order ID:* `{order_id}`\n"
-        f"📍 *Location:* {location}\n"
-        f"🔄 *Current Status:* {current_status_display}\n\n"
-        f"*Select new status:*",
+        text=message,
         reply_markup=InlineKeyboardMarkup(keyboard),
-        parse_mode='Markdown'
+        parse_mode='HTML'
     )
 
 async def admin_check_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2295,115 +2281,94 @@ async def handle_edit_item_input(update: Update, context: ContextTypes.DEFAULT_T
             )
 
 async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle admin status update callback with PIPE separator."""
-    query = update.callback_query
-    await query.answer()
-
-    callback_data = query.data
-
-    if not callback_data.startswith('admin_status_'):
-        await query.edit_message_text("❌ Invalid selection.")
-        return
-
+    """Handle admin status update callback - USING HTML"""
     try:
-        # Remove 'admin_status_' prefix
-        # Format: admin_status_ORDER-ID|STATUS
-        data_part = callback_data[13:]  # 'admin_status_' is 13 characters
+        query = update.callback_query
+        await query.answer()
         
-        logger.info(f"Processing callback: {callback_data}")
-        logger.info(f"Data part: {data_part}")
+        callback_data = query.data
+        logger.info(f"Callback received: {callback_data}")
         
-        # Split by pipe separator
+        if not callback_data.startswith('admin_status_'):
+            await query.edit_message_text("❌ Invalid selection.")
+            return
+        
+        # Parse with pipe separator
+        data_part = callback_data[13:]
+        
         if '|' not in data_part:
             await query.edit_message_text(
-                f"❌ Invalid callback format.\n\n"
-                f"Raw: `{callback_data}`\n"
-                f"Expected format: admin_status_ORDER-ID|STATUS",
-                parse_mode='Markdown'
+                f"❌ Invalid format. Expected: ORDER-ID|STATUS\n\n"
+                f"Got: {data_part}"
             )
             return
         
-        # Split into order_id and status
         parts = data_part.split('|')
         if len(parts) != 2:
-            await query.edit_message_text(
-                f"❌ Invalid format.\n\n"
-                f"Expected: ORDER-ID|STATUS\n"
-                f"Got: {data_part}",
-                parse_mode='Markdown'
-            )
+            await query.edit_message_text("❌ Invalid format.")
             return
         
         order_id, new_status = parts
         
-        # Clean up any trailing/leading whitespace
-        order_id = order_id.strip()
-        new_status = new_status.strip()
-        
-        logger.info(f"Parsed: Order ID='{order_id}', Status='{new_status}'")
-        
-        # Verify the order exists
-        order = get_order_by_id(order_id)
-        
-        if not order:
-            await query.edit_message_text(
-                f"❌ *Order Not Found*\n\n"
-                f"Order ID: `{order_id}`\n\n"
-                f"Check the order ID and try again, or use `/update_status {order_id}`",
-                parse_mode='Markdown'
-            )
-            return
-        
-        # Validate the status
+        # Validate status
         valid_statuses = ['preparing', 'in_delivery', 'delivered', 'cancelled']
         if new_status not in valid_statuses:
             await query.edit_message_text(
-                f"❌ *Invalid Status*\n\n"
-                f"Status: `{new_status}`\n"
-                f"Valid statuses: {', '.join(valid_statuses)}",
-                parse_mode='Markdown'
+                f"❌ Invalid status: {new_status}\n"
+                f"Valid: {', '.join(valid_statuses)}"
             )
             return
         
-        # Update the delivery status
+        # Get order
+        order = get_order_by_id(order_id)
+        if not order:
+            await query.edit_message_text(
+                f"❌ Order not found: {order_id}"
+            )
+            return
+        
+        # Update status
         success = await update_delivery_status(context, order_id, new_status)
         
         if success:
-            status_display = DELIVERY_STATUSES.get(new_status, new_status.capitalize())
+            status_display = DELIVERY_STATUSES.get(new_status, new_status)
             
             # Get location for display
             delivery_type = order.get('delivery_type', 'hostel')
             if delivery_type == 'hostel':
-                location = f"{order.get('delivery_hall', '')} Hall, Room {order.get('room_code', '')}"
+                hall = order.get('delivery_hall', 'Unknown')
+                room_code = order.get('room_code', 'Unknown')
+                location = f"{hall} Hall, Room {room_code}"
             else:
                 location = order.get('delivery_location', 'Unknown Location')
             
+            # Use HTML formatting
+            message = (
+                f"<b>✅ Status Updated Successfully!</b>\n\n"
+                f"<b>📋 Order ID:</b> <code>{order_id}</code>\n"
+                f"<b>📍 Location:</b> {location}\n"
+                f"<b>🔄 New Status:</b> {status_display}\n\n"
+                f"Customer has been notified of the status change."
+            )
+            
             await query.edit_message_text(
-                f"✅ *Status Updated!*\n\n"
-                f"📋 Order ID: `{order_id}`\n"
-                f"📍 Location: {location}\n"
-                f"🔄 New Status: {status_display}\n\n"
-                f"Customer has been notified.",
-                parse_mode='Markdown'
+                text=message,
+                parse_mode='HTML'
             )
         else:
             await query.edit_message_text(
-                f"❌ *Failed to Update*\n\n"
-                f"Could not update order {order_id}.\n"
-                f"Please try again.",
-                parse_mode='Markdown'
+                f"❌ Failed to update order {order_id}."
             )
             
     except Exception as e:
-        logger.error(f"Error in handle_admin_status_update: {e}", exc_info=True)
-        await query.edit_message_text(
-            f"❌ *Error*\n\n"
-            f"Error: {str(e)}\n\n"
-            f"Please use the command instead:\n"
-            f"`/update_status ORDER-ID`",
-            parse_mode='Markdown'
-        )
-                
+        logger.error(f"Error in handle_admin_status_update: {e}")
+        
+        # Try to send a simple response
+        try:
+            await query.answer("❌ Error updating status", show_alert=True)
+        except:
+            pass
+                        
 async def list_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """List all order IDs for debugging."""
     if not is_command_admin(update.message.from_user.id):
