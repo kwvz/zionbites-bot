@@ -35,6 +35,7 @@ import re
 import telegram
 import sqlite3
 import threading
+import traceback
 from datetime import datetime
 from telegram.helpers import escape_markdown
 from pathlib import Path
@@ -1811,7 +1812,7 @@ async def process_order_status_update(update: Update, context: ContextTypes.DEFA
         reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode=None  # Plain text - no formatting
     )
-    
+
 async def admin_check_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Admin command to check specific order status with better search - UPDATED WITH PIPE SEPARATOR"""
     user_id = update.message.from_user.id
@@ -2281,75 +2282,25 @@ async def handle_edit_item_input(update: Update, context: ContextTypes.DEFAULT_T
             )
 
 async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle admin status update callback - MINIMAL WORKING VERSION"""
-    query = update.callback_query
-    
-    # Always answer the callback first to stop Telegram from waiting
-    await query.answer()
-    
-    # Get callback data
-    callback_data = query.data
-    
-    # Log the callback for debugging
-    logger.info(f"Status update callback: {callback_data}")
-    
-    # Parse the callback data - format: admin_status_ORDER-ID|STATUS
-    if not callback_data or not callback_data.startswith('admin_status_'):
-        # Send error as new message
-        await query.message.reply_text("❌ Invalid callback data.")
-        return
+    """Minimal callback handler to debug the issue."""
+    logger.info("=== CALLBACK HANDLER STARTED ===")
     
     try:
-        # Extract order_id and status
-        # Remove 'admin_status_' and split by pipe
-        data_part = callback_data.replace('admin_status_', '')
+        query = update.callback_query
+        logger.info(f"Query object: {query}")
+        logger.info(f"Callback data: {query.data}")
         
-        if '|' not in data_part:
-            await query.message.reply_text("❌ Invalid format.")
-            return
+        # Just answer and do nothing else
+        await query.answer("Callback received")
+        logger.info("Callback answered successfully")
         
-        order_id, status = data_part.split('|', 1)
+        # Don't edit or send any message - just log
+        logger.info("=== CALLBACK HANDLER COMPLETED ===")
         
-        # Validate status
-        valid_statuses = ['preparing', 'in_delivery', 'delivered', 'cancelled']
-        if status not in valid_statuses:
-            await query.message.reply_text(f"❌ Invalid status: {status}")
-            return
-        
-        # Find the order
-        order = get_order_by_id(order_id)
-        if not order:
-            await query.message.reply_text(f"❌ Order not found: {order_id}")
-            return
-        
-        # Update the delivery status
-        update_success = await update_delivery_status(context, order_id, status)
-        
-        if update_success:
-            # Get status display text
-            status_display = DELIVERY_STATUSES.get(status, status)
-            
-            # Get location
-            delivery_type = order.get('delivery_type', 'hostel')
-            if delivery_type == 'hostel':
-                location = f"{order.get('delivery_hall', 'Unknown')} Hall, Room {order.get('room_code', 'Unknown')}"
-            else:
-                location = order.get('delivery_location', 'Unknown Location')
-            
-            # Send success message
-            await query.message.reply_text(
-                f"✅ Status updated for order {order_id}\n"
-                f"📍 {location}\n"
-                f"🔄 New status: {status_display}\n\n"
-                f"Customer has been notified."
-            )
-        else:
-            await query.message.reply_text(f"❌ Failed to update order {order_id}")
-            
     except Exception as e:
-        logger.error(f"Error in status update callback: {e}")
-        await query.message.reply_text(f"❌ Error: {str(e)}")
-
+        logger.error(f"Error in minimal callback handler: {e}")
+        logger.error(traceback.format_exc())
+        
 async def list_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """List all order IDs for debugging."""
     if not is_command_admin(update.message.from_user.id):
@@ -5385,6 +5336,34 @@ async def test_notification(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"✅ Test notification sent to {len(NOTIFICATION_ADMINS)} notification admins")
     else:
         await update.message.reply_text("❌ Failed to send test notifications")
+
+# Update your error handler:
+async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle errors in the bot with detailed logging."""
+    # Get the full traceback
+    tb_list = traceback.format_exception(None, context.error, context.error.__traceback__)
+    tb_string = ''.join(tb_list)
+    
+    logger.error(f"Update {update} caused error {context.error}")
+    logger.error(f"Full traceback:\n{tb_string}")
+    
+    # Log callback data if available
+    if update and update.callback_query:
+        logger.error(f"Callback data: {update.callback_query.data}")
+        logger.error(f"Message text: {update.callback_query.message.text}")
+        logger.error(f"Message entities: {update.callback_query.message.entities}")
+    
+    try:
+        if update and update.effective_chat:
+            await context.bot.send_message(
+                chat_id=update.effective_chat.id,
+                text="⚠️ An error occurred. Please try again.",
+                parse_mode=None
+            )
+    except Exception as e:
+        logger.error(f"Could not send error message: {e}")
+    
+    return
 
 # ===== POST INIT FUNCTION =====
 async def post_init(application: Application):
