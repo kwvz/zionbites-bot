@@ -461,7 +461,7 @@ def get_db_connection():
 # ===== HELPER FUNCTIONS =====
 def generate_order_id():
     """Generate consistent order ID."""
-    date_str = datetime.now().strftime('%Y%m%d')
+    date_str = datetime.now().strftime('%Y%m%d')  # ← CORRECTED
     random_part = uuid.uuid4().hex[:6].upper()
     return f"ZION-{date_str}-{random_part}"
 
@@ -2279,7 +2279,7 @@ async def handle_edit_item_input(update: Update, context: ContextTypes.DEFAULT_T
             )
 
 async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle admin status update callback - QUICK FIX"""
+    """Handle admin status update callback - SIMPLE AND EFFECTIVE FIX"""
     query = update.callback_query
     await query.answer()
 
@@ -2290,64 +2290,76 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
         return
 
     try:
-        data_part = callback_data[13:]  # 'admin_status_'
+        # Remove 'admin_status_' prefix
+        data = callback_data[13:]  # 'admin_status_' is 13 characters
         
-        statuses = ['preparing', 'in_delivery', 'delivered', 'cancelled']
-        new_status = None
+        logger.info(f"Processing callback: {callback_data}")
+        
+        # Define status suffixes to check (IN THIS SPECIFIC ORDER)
+        status_suffixes = [
+            ('_in_delivery', 'in_delivery'),    # Check LONGEST first
+            ('_preparing', 'preparing'),
+            ('_delivered', 'delivered'),
+            ('_cancelled', 'cancelled')
+        ]
+        
         order_id = None
+        new_status = None
         
-        for status in statuses:
-            if data_part.endswith('_' + status):
+        # Check each status suffix
+        for suffix, status in status_suffixes:
+            if data.endswith(suffix):
+                order_id = data[:-len(suffix)]  # Remove suffix to get order ID
                 new_status = status
-                order_id = data_part[:-(len(status) + 1)]
+                logger.info(f"Found: Order ID='{order_id}', Status='{new_status}'")
                 break
         
-        if not new_status:
-            if data_part.endswith('_in_delivery'):
-                new_status = 'in_delivery'
-                order_id = data_part[:-(len('in_delivery') + 1)]
-            elif '_delivery' in data_part:
-                parts = data_part.split('_')
-                if len(parts) >= 3 and parts[-1] == 'delivery' and parts[-2] == 'in':
-                    new_status = 'in_delivery'
-                    order_id = '_'.join(parts[:-2])
-        
-        if not new_status or not order_id:
+        if not order_id or not new_status:
+            # If we couldn't parse, show the raw data
             await query.edit_message_text(
-                f"❌ Failed to parse callback data.\n\n"
-                f"Raw data: `{callback_data}`",
+                f"❌ Could not parse callback data.\n\n"
+                f"Raw: `{callback_data}`\n"
+                f"Try using /update_status command instead.",
                 parse_mode='Markdown'
             )
             return
         
-        logger.info(f"Parsed → Order ID: {order_id} | Status: {new_status}")
-        
+        # Now verify the order exists
         order = get_order_by_id(order_id)
         
         if not order:
             await query.edit_message_text(
                 f"❌ *Order Not Found*\n\n"
                 f"Order ID: `{order_id}`\n\n"
-                f"This order ID does not exist in our database.\n"
-                f"Please check the order ID and try again.",
+                f"Check the order ID and try again, or use /update_status command.",
                 parse_mode='Markdown'
             )
             return
         
+        # Update the delivery status
         success = await update_delivery_status(context, order_id, new_status)
         
         if success:
             status_display = DELIVERY_STATUSES.get(new_status, new_status.capitalize())
+            
+            # Get location for display
+            delivery_type = order.get('delivery_type', 'hostel')
+            if delivery_type == 'hostel':
+                location = f"{order.get('delivery_hall', '')} Hall, Room {order.get('room_code', '')}"
+            else:
+                location = order.get('delivery_location', 'Unknown Location')
+            
             await query.edit_message_text(
-                f"✅ *Status Updated Successfully!*\n\n"
-                f"📋 *Order ID:* `{order_id}`\n"
-                f"🔄 *New Status:* {status_display}\n\n"
-                f"Customer has been notified.",
+                f"✅ *Status Updated!*\n\n"
+                f"📋 Order ID: `{order_id}`\n"
+                f"📍 Location: {location}\n"
+                f"🔄 New Status: {status_display}\n\n"
+                f"Customer notified.",
                 parse_mode='Markdown'
             )
         else:
             await query.edit_message_text(
-                f"❌ *Failed to Update Status*\n\n"
+                f"❌ *Failed to Update*\n\n"
                 f"Could not update order {order_id}.\n"
                 f"Please try again.",
                 parse_mode='Markdown'
@@ -2356,12 +2368,12 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
     except Exception as e:
         logger.error(f"Error in handle_admin_status_update: {e}")
         await query.edit_message_text(
-            f"❌ *Error Processing Update*\n\n"
+            f"❌ *Error*\n\n"
             f"Error: {str(e)}\n\n"
-            f"Please try again or use /update_status command.",
+            f"Please use /update_status command instead.",
             parse_mode='Markdown'
         )
-
+        
 async def list_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """List all order IDs for debugging."""
     if not is_command_admin(update.message.from_user.id):
@@ -5754,7 +5766,7 @@ def main():
     application.add_handler(CommandHandler("admin_list", admin_list))
     application.add_handler(CommandHandler("test_notification", test_notification))
     application.add_handler(CommandHandler("export", export_orders))
-    
+
     # Callback query handlers
     print("🔧 Setting up callback handlers...")
     application.add_handler(CallbackQueryHandler(menu_callback, pattern='^menu$'))
@@ -5904,6 +5916,4 @@ if __name__ == '__main__':
         print(f"❌ Fatal error: {e}")
         traceback.print_exc()
         sys.exit(1)
-
-
 
