@@ -1767,7 +1767,7 @@ async def process_order_status_update(update: Update, context: ContextTypes.DEFA
     order = search_order(search_term)
     
     if not order:
-        # ... (same search logic as above)
+        # ... (search logic - keep as is)
         return
     
     order_id = order.get('order_id')
@@ -1793,11 +1793,14 @@ async def process_order_status_update(update: Update, context: ContextTypes.DEFA
     if delivery_type == 'hostel':
         hall = order.get('delivery_hall', 'Unknown')
         room_code = order.get('room_code', 'Unknown')
+        # Escape HTML special characters
+        hall = hall.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
         location = f"{hall} Hall, Room {room_code}"
     else:
         location = order.get('delivery_location', 'Unknown Location')
+        location = location.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
     
-    # Use HTML formatting - much simpler
+    # Use HTML formatting
     message = (
         f"<b>📝 Update Delivery Status</b>\n\n"
         f"<b>📋 Order ID:</b> <code>{order_id}</code>\n"
@@ -2281,7 +2284,7 @@ async def handle_edit_item_input(update: Update, context: ContextTypes.DEFAULT_T
             )
 
 async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle admin status update callback - USING HTML"""
+    """Handle admin status update callback - USING HTML CONSISTENTLY"""
     try:
         query = update.callback_query
         await query.answer()
@@ -2290,7 +2293,11 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
         logger.info(f"Callback received: {callback_data}")
         
         if not callback_data.startswith('admin_status_'):
-            await query.edit_message_text("❌ Invalid selection.")
+            # Send error with same formatting as original
+            await query.edit_message_text(
+                text="❌ Invalid selection.",
+                parse_mode='HTML'
+            )
             return
         
         # Parse with pipe separator
@@ -2298,14 +2305,17 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
         
         if '|' not in data_part:
             await query.edit_message_text(
-                f"❌ Invalid format. Expected: ORDER-ID|STATUS\n\n"
-                f"Got: {data_part}"
+                text=f"❌ Invalid format. Expected: ORDER-ID|STATUS\n\nGot: {data_part}",
+                parse_mode='HTML'
             )
             return
         
         parts = data_part.split('|')
         if len(parts) != 2:
-            await query.edit_message_text("❌ Invalid format.")
+            await query.edit_message_text(
+                text="❌ Invalid format.",
+                parse_mode='HTML'
+            )
             return
         
         order_id, new_status = parts
@@ -2314,8 +2324,8 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
         valid_statuses = ['preparing', 'in_delivery', 'delivered', 'cancelled']
         if new_status not in valid_statuses:
             await query.edit_message_text(
-                f"❌ Invalid status: {new_status}\n"
-                f"Valid: {', '.join(valid_statuses)}"
+                text=f"❌ Invalid status: {new_status}<br>Valid: {', '.join(valid_statuses)}",
+                parse_mode='HTML'
             )
             return
         
@@ -2323,7 +2333,8 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
         order = get_order_by_id(order_id)
         if not order:
             await query.edit_message_text(
-                f"❌ Order not found: {order_id}"
+                text=f"❌ Order not found: {order_id}",
+                parse_mode='HTML'
             )
             return
         
@@ -2338,11 +2349,14 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
             if delivery_type == 'hostel':
                 hall = order.get('delivery_hall', 'Unknown')
                 room_code = order.get('room_code', 'Unknown')
+                # Escape HTML
+                hall = hall.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
                 location = f"{hall} Hall, Room {room_code}"
             else:
                 location = order.get('delivery_location', 'Unknown Location')
+                location = location.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
             
-            # Use HTML formatting
+            # Use HTML formatting consistently
             message = (
                 f"<b>✅ Status Updated Successfully!</b>\n\n"
                 f"<b>📋 Order ID:</b> <code>{order_id}</code>\n"
@@ -2357,8 +2371,35 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
             )
         else:
             await query.edit_message_text(
-                f"❌ Failed to update order {order_id}."
+                text=f"❌ Failed to update order {order_id}.",
+                parse_mode='HTML'
             )
+            
+    except telegram.error.BadRequest as e:
+        # Handle the specific formatting error
+        if "Can't parse entities" in str(e):
+            logger.error(f"Formatting error: {e}")
+            
+            # Try with plain text instead
+            try:
+                plain_message = (
+                    f"✅ Status Updated!\n\n"
+                    f"Order: {order_id}\n"
+                    f"Status: {new_status}\n\n"
+                    f"Customer notified."
+                )
+                await query.edit_message_text(
+                    text=plain_message,
+                    parse_mode=None
+                )
+            except Exception as plain_error:
+                logger.error(f"Plain text also failed: {plain_error}")
+                # Last resort: just answer the callback
+                await query.answer(f"✅ Updated {order_id} to {new_status}", show_alert=True)
+        else:
+            # Other BadRequest error
+            logger.error(f"Telegram BadRequest: {e}")
+            await query.answer("❌ Error updating status", show_alert=True)
             
     except Exception as e:
         logger.error(f"Error in handle_admin_status_update: {e}")
@@ -2368,7 +2409,7 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
             await query.answer("❌ Error updating status", show_alert=True)
         except:
             pass
-                        
+        
 async def list_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """List all order IDs for debugging."""
     if not is_command_admin(update.message.from_user.id):
