@@ -1591,30 +1591,31 @@ async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     else:
         location = order.get('delivery_location', 'Unknown Location')
     
-    message = f"📋 *Order Details for Admin*\n\n"
-    message += f"🆔 *Order ID:* `{order_id}`\n"
-    message += f"📅 *Order Time:* {timestamp}\n"
-    message += f"👤 *Customer:* {order.get('telegram_username', 'N/A')} (ID: {order.get('telegram_user_id')})\n"
-    message += f"📧 *Email:* {order.get('customer_email', 'N/A')}\n"
-    message += f"📍 *Location:* {location}\n"
-    message += f"🏠 *Type:* {'Hostel' if delivery_type == 'hostel' else 'Campus Location'}\n\n"
+    # Use PLAIN TEXT formatting - no markdown
+    message = f"📋 Order Details for Admin\n\n"
+    message += f"🆔 Order ID: {order_id}\n"
+    message += f"📅 Order Time: {timestamp}\n"
+    message += f"👤 Customer: {order.get('telegram_username', 'N/A')} (ID: {order.get('telegram_user_id')})\n"
+    message += f"📧 Email: {order.get('customer_email', 'N/A')}\n"
+    message += f"📍 Location: {location}\n"
+    message += f"🏠 Type: {'Hostel' if delivery_type == 'hostel' else 'Campus Location'}\n\n"
     
-    message += f"🍽️ *Items:* {order.get('food_items', 'No items')}\n\n"
+    message += f"🍽️ Items: {order.get('food_items', 'No items')}\n\n"
     
     try:
         amount = float(order.get('total_amount', 0) or 0)
     except:
         amount = 0.0
     
-    message += f"💰 *Amount:* ₦{amount:,.2f}\n"
-    message += f"💳 *Payment Status:* {order.get('payment_status', 'unknown').upper()}\n"
-    message += f"🔄 *Delivery Status:* {order.get('delivery_status', 'unknown').upper()}\n\n"
+    message += f"💰 Amount: ₦{amount:,.2f}\n"
+    message += f"💳 Payment Status: {order.get('payment_status', 'unknown').upper()}\n"
+    message += f"🔄 Delivery Status: {order.get('delivery_status', 'unknown').upper()}\n\n"
     
     if order.get('delivery_start_time'):
-        message += f"🚚 *Delivery Started:* {order.get('delivery_start_time')}\n"
+        message += f"🚚 Delivery Started: {order.get('delivery_start_time')}\n"
     
     if order.get('delivery_end_time'):
-        message += f"✅ *Delivered At:* {order.get('delivery_end_time')}\n"
+        message += f"✅ Delivered At: {order.get('delivery_end_time')}\n"
     
     # UPDATED: Use pipe separator for status update buttons
     keyboard = []
@@ -1635,10 +1636,11 @@ async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
         InlineKeyboardButton("🏠 Admin Home", callback_data='admin_home')
     ])
     
+    # USE parse_mode=None for plain text to avoid Markdown errors
     await query.edit_message_text(
         message,
         reply_markup=InlineKeyboardMarkup(keyboard),
-        parse_mode='Markdown'
+        parse_mode=None  # Changed from 'Markdown' to None
     )
 
 async def admin_report(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1812,7 +1814,7 @@ async def process_order_status_update(update: Update, context: ContextTypes.DEFA
         reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode=None  # Plain text - no formatting
     )
-
+    
 async def admin_check_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Admin command to check specific order status with better search - UPDATED WITH PIPE SEPARATOR"""
     user_id = update.message.from_user.id
@@ -2300,7 +2302,7 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
     except Exception as e:
         logger.error(f"Error in minimal callback handler: {e}")
         logger.error(traceback.format_exc())
-        
+
 async def list_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """List all order IDs for debugging."""
     if not is_command_admin(update.message.from_user.id):
