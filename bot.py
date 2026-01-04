@@ -48,9 +48,13 @@ import time
 
 # ===== TIMEZONE CONFIGURATION =====
 # Set to West Africa Time (UTC+1)
-os.environ['TZ'] = 'Africa/Lagos'  # or 'Africa/Abidjan' for UTC+0
-time.tzset()
-print(f"✅ Timezone set to: {time.tzname}")
+try:
+    os.environ['TZ'] = 'Africa/Lagos'
+    time.tzset()
+    print(f"✅ Timezone set to: {time.tzname}")
+except AttributeError:
+    # This handles Windows where time.tzset() is not available
+    print(f"⚠️ Windows detected: time.tzset() skipped. System time will be used.")
 # ===== END TIMEZONE CONFIGURATION =====
 import signal
 import sys
@@ -1049,49 +1053,6 @@ async def handle_custom_location(update: Update, context: ContextTypes.DEFAULT_T
         parse_mode='Markdown'
     )
 
-async def send_order_notification(context: ContextTypes.DEFAULT_TYPE, order_data):
-    """Send notification to groups WITHOUT replying."""
-    notification_text = prepare_order_notification_plain(order_data)
-    
-    # Define groups where NO REPLIES are allowed
-    NO_REPLY_GROUPS = [-5179312370]  # Add your group ID here
-    
-    success_count = 0
-    total_recipients = 0
-    
-    if NOTIFICATION_GROUPS:
-        for group_id in NOTIFICATION_GROUPS:
-            total_recipients += 1
-            try:
-                # Check if this is a NO-REPLY group
-                if group_id in NO_REPLY_GROUPS:
-                    # Send WITHOUT reply parameters
-                    await context.bot.send_message(
-                        chat_id=group_id,
-                        text=notification_text,
-                        parse_mode=None,
-                        reply_to_message_id=None,  # EXPLICITLY no reply
-                        allow_sending_without_reply=True,
-                        disable_notification=False
-                    )
-                    logger.info(f"📤 Notification sent to group {group_id} (NO REPLY)")
-                else:
-                    # Normal sending for other groups
-                    await context.bot.send_message(
-                        chat_id=group_id,
-                        text=notification_text,
-                        parse_mode=None
-                    )
-                    logger.info(f"📤 Notification sent to group {group_id}")
-                    
-                success_count += 1
-                
-            except Exception as e:
-                logger.error(f"Failed to send to group {group_id}: {e}")
-    
-    logger.info(f"Notifications sent to {success_count}/{total_recipients} recipients")
-    return success_count > 0
-
 def prepare_order_notification(order_data):
     """Prepare notification text with PROPER Markdown escaping."""
     # Helper function to safely escape text
@@ -1539,7 +1500,7 @@ def is_admin(user_id):
     return is_command_admin(user_id)
 
 async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Admin callback to view specific order from notification - UPDATED WITH PIPE SEPARATOR"""
+    """Admin callback to view specific order from notification - FIXED CALLBACKS"""
     query = update.callback_query
     await query.answer()
     
@@ -1551,22 +1512,17 @@ async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not callback_data.startswith('admin_status_'):
         return
     
-    # Extract order_id - handle both old and new formats
+    # Extract order_id handling both old and new formats
     data_part = callback_data[13:]
     
-    # Check if it has pipe separator (new format)
     if '|' in data_part:
         if '_view' in data_part:
-            # Remove '_view' from the end, then split by pipe
             order_id = data_part.replace('_view', '').split('|')[0]
         elif '_update' in data_part:
-            # Remove '_update' from the end, then split by pipe
             order_id = data_part.replace('_update', '').split('|')[0]
         else:
-            # Just split by pipe
             order_id = data_part.split('|')[0]
     else:
-        # Old format with underscores
         if '_view' in data_part:
             order_id = data_part.replace('_view', '')
         elif '_update' in data_part:
@@ -1617,30 +1573,28 @@ async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if order.get('delivery_end_time'):
         message += f"✅ Delivered At: {order.get('delivery_end_time')}\n"
     
-    # UPDATED: Use pipe separator for status update buttons
+    # UPDATED: Use 'admin_update_' for status buttons so they don't conflict with view
     keyboard = []
     
-    if callback_data.endswith('_update') or '|' in callback_data:
-        # Status update buttons with pipe separator
-        keyboard.append([
-            InlineKeyboardButton("🛒 Preparing", callback_data=f'admin_status_{order_id}|preparing'),
-            InlineKeyboardButton("🚚 In Delivery", callback_data=f'admin_status_{order_id}|in_delivery')
-        ])
-        keyboard.append([
-            InlineKeyboardButton("✅ Delivered", callback_data=f'admin_status_{order_id}|delivered'),
-            InlineKeyboardButton("❌ Cancelled", callback_data=f'admin_status_{order_id}|cancelled')
-        ])
+    # Status update buttons with distinct pattern
+    keyboard.append([
+        InlineKeyboardButton("🛒 Preparing", callback_data=f'admin_update_{order_id}|preparing'),
+        InlineKeyboardButton("🚚 In Delivery", callback_data=f'admin_update_{order_id}|in_delivery')
+    ])
+    keyboard.append([
+        InlineKeyboardButton("✅ Delivered", callback_data=f'admin_update_{order_id}|delivered'),
+        InlineKeyboardButton("❌ Cancelled", callback_data=f'admin_update_{order_id}|cancelled')
+    ])
     
     keyboard.append([
         InlineKeyboardButton("📊 Back to Deliveries", callback_data='admin_deliveries_view'),
         InlineKeyboardButton("🏠 Admin Home", callback_data='admin_home')
     ])
     
-    # USE parse_mode=None for plain text to avoid Markdown errors
     await query.edit_message_text(
         message,
         reply_markup=InlineKeyboardMarkup(keyboard),
-        parse_mode=None  # Changed from 'Markdown' to None
+        parse_mode=None 
     )
 
 async def admin_report(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1814,7 +1768,7 @@ async def process_order_status_update(update: Update, context: ContextTypes.DEFA
         reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode=None  # Plain text - no formatting
     )
-    
+
 async def admin_check_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Admin command to check specific order status with better search - UPDATED WITH PIPE SEPARATOR"""
     user_id = update.message.from_user.id
@@ -2284,24 +2238,49 @@ async def handle_edit_item_input(update: Update, context: ContextTypes.DEFAULT_T
             )
 
 async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Minimal callback handler to debug the issue."""
-    logger.info("=== CALLBACK HANDLER STARTED ===")
+    """Handle the actual status update logic."""
+    query = update.callback_query
+    await query.answer()
     
+    callback_data = query.data
+    # Expecting format: admin_update_ORDERID|STATUS
+    
+    if not callback_data.startswith('admin_update_'):
+        return
+
     try:
-        query = update.callback_query
-        logger.info(f"Query object: {query}")
-        logger.info(f"Callback data: {query.data}")
+        # Remove prefix
+        data_part = callback_data.replace('admin_update_', '')
         
-        # Just answer and do nothing else
-        await query.answer("Callback received")
-        logger.info("Callback answered successfully")
+        if '|' not in data_part:
+            await query.edit_message_text("❌ Invalid data format")
+            return
+            
+        order_id, new_status = data_part.split('|', 1)
         
-        # Don't edit or send any message - just log
-        logger.info("=== CALLBACK HANDLER COMPLETED ===")
+        # Perform the update
+        # This function updates DB and notifies user
+        success = await update_delivery_status(context, order_id, new_status, "Status updated by admin")
         
+        if success:
+            # Show success message
+            status_display = DELIVERY_STATUSES.get(new_status, new_status)
+            
+            keyboard = [[InlineKeyboardButton("⬅️ Back to Order", callback_data=f'admin_status_{order_id}')]]
+            
+            await query.edit_message_text(
+                f"✅ *Update Successful*\n\n"
+                f"Order `{order_id}` is now: *{status_display}*\n"
+                f"Customer has been notified.",
+                reply_markup=InlineKeyboardMarkup(keyboard),
+                parse_mode='Markdown'
+            )
+        else:
+            await query.edit_message_text(f"❌ Failed to update order {order_id}")
+            
     except Exception as e:
-        logger.error(f"Error in minimal callback handler: {e}")
-        logger.error(traceback.format_exc())
+        logger.error(f"Error in status update: {e}")
+        await query.edit_message_text("❌ System error during update")
 
 async def list_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """List all order IDs for debugging."""
@@ -5754,6 +5733,7 @@ def main():
     application.add_handler(CallbackQueryHandler(back_hall, pattern='^back_hall$'))
     application.add_handler(CallbackQueryHandler(back_start_callback, pattern='^back_start$'))
     application.add_handler(CallbackQueryHandler(admin_view_order, pattern='^admin_status_'))
+    application.add_handler(CallbackQueryHandler(handle_admin_status_update, pattern='^admin_update_'))
     application.add_handler(CallbackQueryHandler(admin_view_menu, pattern='^admin_view_menu$'))
     application.add_handler(CallbackQueryHandler(admin_add_item, pattern='^admin_add_item$'))
     application.add_handler(CallbackQueryHandler(admin_edit_item, pattern='^admin_edit_item$'))
