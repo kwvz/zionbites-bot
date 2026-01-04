@@ -41,6 +41,7 @@ from telegram.helpers import escape_markdown
 from pathlib import Path
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Bot
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
+from telegram.helpers import escape_markdown
 from telegram import BotCommand, BotCommandScopeChat
 from dotenv import load_dotenv
 import os
@@ -1054,14 +1055,14 @@ async def handle_custom_location(update: Update, context: ContextTypes.DEFAULT_T
     )
 
 def prepare_order_notification(order_data):
-    """Prepare notification text with PROPER Markdown escaping."""
+    """Prepare notification text with PROPER Markdown escaping (V1)."""
     # Helper function to safely escape text
     def safe_text(text, max_length=50):
         if not text:
             return "N/A"
         text = str(text)
-        # First escape any Markdown characters
-        text = escape_markdown(text, version=2)
+        # FIX: Changed version=2 to version=1 to match parse_mode='Markdown'
+        text = escape_markdown(text, version=1)
         if len(text) > max_length:
             return text[:max_length] + "..."
         return text
@@ -1093,7 +1094,7 @@ def prepare_order_notification(order_data):
     timestamp = safe_text(order_data.get('timestamp', 'N/A'))
     payment_status = safe_text(order_data.get('payment_status', 'pending')).upper()
     
-    # Create notification with PROPER Markdown
+    # Create notification
     notification = f"🆕 *NEW ORDER ALERT!*\n\n"
     notification += f"📋 *Order ID:* `{order_id}`\n"
     notification += f"👤 *Customer:* {customer_name}\n"
@@ -2408,10 +2409,14 @@ async def my_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if query:
         await query.answer()
         user_id = query.from_user.id
-        user_name = query.from_user.username or query.from_user.first_name
+        raw_name = query.from_user.username or query.from_user.first_name
     else:
         user_id = update.message.from_user.id
-        user_name = update.message.from_user.username or update.message.from_user.first_name
+        raw_name = update.message.from_user.username or update.message.from_user.first_name
+    
+    # FIX: Escape the username for Markdown (Version 1)
+    # We use version=1 because your bot uses parse_mode='Markdown' (not MarkdownV2)
+    user_name = escape_markdown(str(raw_name), version=1)
     
     # Get completed orders only
     completed_orders = get_orders_by_user(user_id)
