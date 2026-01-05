@@ -5661,28 +5661,6 @@ def main():
     # Create Application
     application = Application.builder().token(TELEGRAM_TOKEN).build()
     
-    # ===== CRITICAL FIX: Delete existing webhook before polling =====
-    print("🔄 Checking for existing webhooks...")
-    try:
-        # Method 1: Try using requests to delete webhook
-        delete_url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/deleteWebhook"
-        response = requests.get(delete_url, timeout=10)
-        if response.status_code == 200:
-            print("✅ Webhook deleted successfully using requests")
-        else:
-            print(f"⚠️ Webhook delete response: {response.status_code}")
-    except Exception as e:
-        print(f"⚠️ Could not delete webhook via requests: {e}")
-    
-    try:
-        # Method 2: Try using bot object to delete webhook
-        bot = Bot(token=TELEGRAM_TOKEN)
-        result = bot.delete_webhook()
-        if result:
-            print("✅ Webhook deleted successfully using bot object")
-    except Exception as e:
-        print(f"⚠️ Could not delete webhook via bot object: {e}")
-    
     # ===== ADD ALL HANDLERS =====
     print("🔧 Setting up handlers...")
     
