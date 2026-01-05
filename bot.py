@@ -5203,7 +5203,7 @@ async def pause_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     logger.info(f"Orders paused by admin {admin_name} (ID: {user_id}) at {pause_time}")
     
-    # Escape special characters in admin_name
+    # Escape special characters in admin_name ONLY
     safe_admin_name = md(admin_name)
     
     message = (
@@ -5222,8 +5222,9 @@ async def pause_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"Use /resume_orders to resume normal operations\\."
     )
     
+    # ✅ FIX: Removed md() wrapper here
     await update.message.reply_text(
-        md(message),
+        message,
         parse_mode='MarkdownV2'
     )
 
@@ -5245,7 +5246,7 @@ async def resume_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     logger.info(f"Orders resumed by admin {admin_name} (ID: {user_id}) at {resume_time}")
     
-    # Escape special characters in admin_name
+    # Escape special characters in admin_name ONLY
     safe_admin_name = md(admin_name)
     
     message = (
@@ -5256,38 +5257,39 @@ async def resume_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"Users can now place new orders again\\."
     )
     
+    # ✅ FIX: Removed md() wrapper here
     await update.message.reply_text(
-        md(message),
+        message,
         parse_mode='MarkdownV2'
     )
+
 async def check_orders_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Check if orders are paused or active."""
     user_id = update.message.from_user.id
     
     if ORDERS_PAUSED:
-        status_text = "⏸️ *PAUSED* - No new orders allowed"
+        status_text = "⏸️ *PAUSED* \\- No new orders allowed"
         status_emoji = "⏸️"
     else:
-        status_text = "▶️ *ACTIVE* - Orders are being accepted"
+        status_text = "▶️ *ACTIVE* \\- Orders are being accepted"
         status_emoji = "▶️"
     
-    # Use md() function to properly escape markdown
     message = f"{status_emoji} *ORDER SYSTEM STATUS*\n\n{status_text}\n\n"
     
     if is_command_admin(user_id):
         message += "*Admin Controls:*\n"
-        message += "/pause_orders - Pause all new orders\n"
-        message += "/resume_orders - Resume normal operations\n"
-        message += "/orders_status - Check current status\n\n"
+        message += "/pause_orders \\- Pause all new orders\n"
+        message += "/resume_orders \\- Resume normal operations\n"
+        message += "/orders_status \\- Check current status\n\n"
         
-        # Show pause history if available
         message += f"*Current State:* {'PAUSED' if ORDERS_PAUSED else 'ACTIVE'}"
     
-    # Use md() function to escape markdown properly
+    # ✅ FIX: Removed md() wrapper here
     await update.message.reply_text(
-        md(message),
+        message,
         parse_mode='MarkdownV2'
     )
+    
 async def test_notification(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Send a test notification to all notification admins."""
     if not is_command_admin(update.message.from_user.id):
