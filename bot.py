@@ -5199,13 +5199,19 @@ async def pause_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     # Log which admin paused orders
     admin_name = update.message.from_user.username or update.message.from_user.first_name
-    pause_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     
-    logger.info(f"Orders paused by admin {admin_name} (ID: {user_id}) at {pause_time}")
+    # 1. ESCAPE HYPHENS IN DATE
+    raw_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    pause_time = raw_time.replace('-', '\-').replace(':', '\:')
     
-    # Escape special characters in admin_name ONLY
-    safe_admin_name = md(admin_name)
+    logger.info(f"Orders paused by admin {admin_name} (ID: {user_id}) at {raw_time}")
     
+    # 2. ESCAPE ADMIN NAME
+    # We use a simple replace because md() might be over-escaping or missing things
+    safe_admin_name = str(admin_name).replace('_', '\_').replace('*', '\*').replace('[', '\[')
+    
+    # 3. BUILD MESSAGE (Manually escaped)
+    # Note: We manually put '\-' for the bullet points and the "What's paused" headers
     message = (
         f"⏸️ *ORDERS PAUSED*\n\n"
         f"👤 Paused by: {safe_admin_name}\n"
@@ -5219,10 +5225,9 @@ async def pause_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"• Viewing cart\n"
         f"• Checking order status\n"
         f"• All admin functions\n\n"
-        f"Use /resume_orders to resume normal operations\\."
+        f"Use /resume\_orders to resume normal operations\."
     )
     
-    # ✅ FIX: Removed md() wrapper here
     await update.message.reply_text(
         message,
         parse_mode='MarkdownV2'
@@ -5240,24 +5245,25 @@ async def resume_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     ORDERS_PAUSED = False
     
-    # Log which admin resumed orders
     admin_name = update.message.from_user.username or update.message.from_user.first_name
-    resume_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     
-    logger.info(f"Orders resumed by admin {admin_name} (ID: {user_id}) at {resume_time}")
+    # 1. ESCAPE HYPHENS IN DATE
+    raw_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    resume_time = raw_time.replace('-', '\-').replace(':', '\:')
     
-    # Escape special characters in admin_name ONLY
-    safe_admin_name = md(admin_name)
+    logger.info(f"Orders resumed by admin {admin_name} (ID: {user_id}) at {raw_time}")
+    
+    # 2. ESCAPE ADMIN NAME
+    safe_admin_name = str(admin_name).replace('_', '\_').replace('*', '\*').replace('[', '\[')
     
     message = (
         f"▶️ *ORDERS RESUMED*\n\n"
         f"👤 Resumed by: {safe_admin_name}\n"
         f"🕒 Time: {resume_time}\n\n"
         f"✅ *Normal operations restored*\n"
-        f"Users can now place new orders again\\."
+        f"Users can now place new orders again\."
     )
     
-    # ✅ FIX: Removed md() wrapper here
     await update.message.reply_text(
         message,
         parse_mode='MarkdownV2'
@@ -5268,23 +5274,26 @@ async def check_orders_status(update: Update, context: ContextTypes.DEFAULT_TYPE
     user_id = update.message.from_user.id
     
     if ORDERS_PAUSED:
-        status_text = "⏸️ *PAUSED* \\- No new orders allowed"
+        # Note the backslash before the hyphen: "PAUSED \- No"
+        status_text = "⏸️ *PAUSED* \- No new orders allowed"
         status_emoji = "⏸️"
     else:
-        status_text = "▶️ *ACTIVE* \\- Orders are being accepted"
+        # Note the backslash before the hyphen: "ACTIVE \- Orders"
+        status_text = "▶️ *ACTIVE* \- Orders are being accepted"
         status_emoji = "▶️"
     
     message = f"{status_emoji} *ORDER SYSTEM STATUS*\n\n{status_text}\n\n"
     
     if is_command_admin(user_id):
         message += "*Admin Controls:*\n"
-        message += "/pause_orders \\- Pause all new orders\n"
-        message += "/resume_orders \\- Resume normal operations\n"
-        message += "/orders_status \\- Check current status\n\n"
+        # Escaping hyphens manually here too
+        message += "/pause\_orders \- Pause all new orders\n"
+        message += "/resume\_orders \- Resume normal operations\n"
+        message += "/orders\_status \- Check current status\n\n"
         
         message += f"*Current State:* {'PAUSED' if ORDERS_PAUSED else 'ACTIVE'}"
     
-    # ✅ FIX: Removed md() wrapper here
+    # ✅ FIX: Removed md() wrapper, sending the raw message since we handled escaping above
     await update.message.reply_text(
         message,
         parse_mode='MarkdownV2'
