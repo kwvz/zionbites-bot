@@ -3507,6 +3507,7 @@ async def handle_payment_callback(update: Update, context: ContextTypes.DEFAULT_
             
             # Update payment status in database
             update_order_status(order_id, 'payment_status', 'completed')
+            update_order_status(order_id, 'order_status', 'confirmed')
             update_order_status(order_id, 'payment_amount', amount)
             update_order_status(order_id, 'payment_method', 'Flutterwave')
             update_order_status(order_id, 'delivery_status', 'preparing')
@@ -5872,6 +5873,7 @@ def main():
     application.add_handler(CallbackQueryHandler(admin_remove_item, pattern='^admin_remove_item$'))
     application.add_handler(CallbackQueryHandler(admin_reload_menu, pattern='^admin_reload_menu$'))
     application.add_handler(CallbackQueryHandler(admin_back, pattern='^admin_back$'))
+    application.add_handler(CallbackQueryHandler(admin_menu, pattern='^admin_menu$'))
     application.add_handler(CallbackQueryHandler(admin_edit_item_details, pattern='^admin_edit_'))
     application.add_handler(CallbackQueryHandler(admin_delete_item_confirm, pattern='^admin_delete_'))
     application.add_handler(CallbackQueryHandler(admin_confirm_delete, pattern='^admin_confirm_delete_'))
