@@ -1906,7 +1906,7 @@ async def admin_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     # 🔒 LOCKED: Only Owner
     if not is_super_admin(user_id):
-        await update.message.reply_text("⛔ Security: Only the Owner can pause the shop.")
+        await update.message.reply_text("⛔ Security: Only the Owner can edit the menu.")
         return
     
     keyboard = [
@@ -5295,7 +5295,7 @@ async def admin_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.message.from_user.id
     # 🔒 LOCKED: Only Owner
     if not is_super_admin(user_id):
-        await update.message.reply_text("⛔ Security: Only the Owner can pause the shop.")
+        await update.message.reply_text("⛔ Security: Only the Owner can view this information.")
         return
     
     message = "👥 *Admin Configuration*\n\n"
@@ -5321,15 +5321,19 @@ async def admin_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
 # ===== ORDER CONTROL ADMIN COMMANDS =====
 async def pause_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Admin command to pause all new orders."""
+    # ✅ FIX: This line is required to actually update the global setting
+    global ORDERS_PAUSED
+    
     user_id = update.message.from_user.id
     
     # 🔒 LOCKED: Only Owner
     if not is_super_admin(user_id):
-        await update.message.reply_text("⛔ Security: Only the Owner can pause the shop.")
+        await update.message.reply_text("⛔ Security: Only the Owner can pause operations.")
         return
-            
-    ORDERS_PAUSED = True
     
+    ORDERS_PAUSED = True  # Now this will actually stick!
+        
     # Log which admin paused orders
     admin_name = update.message.from_user.username or update.message.from_user.first_name
     
@@ -5366,17 +5370,18 @@ async def pause_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def resume_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Admin command to resume orders."""
+    # ✅ FIX: This line is required here too
     global ORDERS_PAUSED
     
     user_id = update.message.from_user.id
     
     # 🔒 LOCKED: Only Owner
     if not is_super_admin(user_id):
-        await update.message.reply_text("⛔ Security: Only the Owner can pause the shop.")
+        await update.message.reply_text("⛔ Security: Only the Owner can resume operations.")
         return
     
     ORDERS_PAUSED = False
-    
+        
     admin_name = update.message.from_user.username or update.message.from_user.first_name
     
     # 1. ESCAPE HYPHENS IN DATE
