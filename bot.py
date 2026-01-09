@@ -1615,7 +1615,7 @@ async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode=None 
     )
-    
+
 async def admin_report(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Admin command to get order reports (FIXED: Accurate revenue calculation)."""
     user_id = update.message.from_user.id
@@ -2966,6 +2966,88 @@ async def order_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode='Markdown'
     )
+async def reorder_similar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Reconstruct a cart from a past order."""
+    query = update.callback_query
+    await query.answer()
+
+    # 1. Extract Order ID
+    callback_data = query.data
+    if not callback_data.startswith('reorder_'):
+        return
+    
+    order_id = callback_data[8:] # Remove 'reorder_'
+    
+    # 2. Fetch the previous order
+    order = get_order_by_id(order_id)
+    if not order:
+        await query.edit_message_text(
+            "❌ *Error: Order Not Found*\n\n"
+            "Could not retrieve details for this order.",
+            parse_mode='Markdown'
+        )
+        return
+
+    try:
+        # 3. Parse items and prices back into a list
+        # We stored them as "Item A; Item B" and "1000; 2000"
+        item_names = order.get('food_items', '').split('; ')
+        item_prices = order.get('food_prices', '').split('; ')
+        
+        cart_items = []
+        
+        for i, name in enumerate(item_names):
+            if not name.strip(): 
+                continue
+                
+            # specific logic to handle price parsing safely
+            try:
+                price = float(item_prices[i]) if i < len(item_prices) else 0
+            except (ValueError, IndexError):
+                price = 0
+                
+            cart_items.append({
+                'name': name,
+                'price': price,
+                'code': 'reorder' # Placeholder code
+            })
+            
+        if not cart_items:
+            await query.edit_message_text(
+                "❌ *Cannot Reorder*\n\n"
+                "Could not identify items in this order record.",
+                parse_mode='Markdown'
+            )
+            return
+
+        # 4. Save to user session (Cart)
+        context.user_data['selected_items'] = cart_items
+        
+        # 5. Notify and go to Cart
+        # We calculate totals just for the notification message
+        item_count = len(cart_items)
+        food_total = sum(item['price'] for item in cart_items)
+        
+        await query.edit_message_text(
+            f"🔄 *Reorder Successful!*\n\n"
+            f"✅ Loaded {item_count} items from Order `{order_id}`\n"
+            f"💰 Cart Total: ₦{food_total:,}\n\n"
+            f"Redirecting to cart...",
+            parse_mode='Markdown'
+        )
+        
+        # Small delay for visual feedback, then show cart
+        import asyncio
+        await asyncio.sleep(1)
+        await view_cart(update, context)
+
+    except Exception as e:
+        logger.error(f"Reorder error: {e}")
+        await query.edit_message_text(
+            "❌ *System Error*\n\n"
+            "An error occurred while trying to reorder.",
+            parse_mode='Markdown'
+        )
 
 # ===== FEEDBACK HANDLERS =====
 async def leave_feedback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -3741,40 +3823,9 @@ async def confirm_cancel_order(update: Update, context: ContextTypes.DEFAULT_TYP
             parse_mode='Markdown'
         )
         
-        # Send notification to admins about cancellation
-        try:
-            # Create a simple notification
-            notification = f"⚠️ ORDER CANCELLED BY USER\n\n"
-            notification += f"📋 Order ID: {order_id}\n"
-            notification += f"👤 User: {order.get('telegram_username', 'N/A')}\n"
-            notification += f"📧 Email: {order.get('customer_email', 'N/A')}\n"
-            notification += f"💰 Amount: ₦{float(order.get('total_amount', 0)):,.2f}\n"
-            notification += f"🕒 Cancelled at: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
-            
-            # Send to notification admins
-            for admin_id in NOTIFICATION_ADMINS:
-                try:
-                    await context.bot.send_message(
-                        chat_id=admin_id,
-                        text=notification
-                    )
-                except Exception as e:
-                    logger.error(f"Failed to send cancellation notice to admin {admin_id}: {e}")
-            
-            # Send to notification groups
-            for group_id in NOTIFICATION_GROUPS:
-                try:
-                    await context.bot.send_message(
-                        chat_id=group_id,
-                        text=notification,
-                        parse_mode=None
-                    )
-                except Exception as e:
-                    logger.error(f"Failed to send cancellation notice to group {group_id}: {e}")
-                    
-        except Exception as e:
-            logger.error(f"Error sending cancellation notifications: {e}")
-            
+        # --- REMOVED NOTIFICATION LOGIC HERE ---
+        # The block that sent "⚠️ ORDER CANCELLED BY USER" to admins/groups is deleted.
+
     else:
         await query.edit_message_text(
             f"❌ *Failed to Cancel Order*\n\n"
@@ -3782,7 +3833,7 @@ async def confirm_cancel_order(update: Update, context: ContextTypes.DEFAULT_TYP
             f"Please try again or contact support.",
             parse_mode='Markdown'
         )
-
+        
 async def show_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Show food menu from bottom button."""
     keyboard = []
@@ -5835,6 +5886,7 @@ def main():
     application.add_handler(CallbackQueryHandler(completed_orders, pattern='^completed_orders$'))
     application.add_handler(CallbackQueryHandler(all_orders, pattern='^all_orders$'))
     application.add_handler(CallbackQueryHandler(order_details, pattern='^order_details_'))
+    application.add_handler(CallbackQueryHandler(reorder_similar, pattern='^reorder_'))
     application.add_handler(CallbackQueryHandler(pending_payments, pattern='^pending_payments$'))
     application.add_handler(CallbackQueryHandler(leave_feedback, pattern='^feedback_'))
     application.add_handler(CallbackQueryHandler(handle_feedback_rating, pattern='^rate_'))
