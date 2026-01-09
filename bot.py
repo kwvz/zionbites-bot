@@ -1,31 +1,3 @@
-
-# ===== MONKEY PATCH FOR IMGHDR =====
-import sys
-
-# Create minimal imghdr for python-telegram-bot v13.15
-class FakeImghdr:
-    @staticmethod
-    def what(file, h=None):
-        # Simple file type detection
-        if hasattr(file, 'name'):
-            name = file.name.lower()
-        else:
-            name = str(file).lower()
-        
-        if name.endswith(('.jpg', '.jpeg')):
-            return 'jpeg'
-        elif name.endswith('.png'):
-            return 'png'
-        elif name.endswith('.gif'):
-            return 'gif'
-        return None
-
-# Replace imghdr before telegram imports it
-if 'imghdr' not in sys.modules:
-    sys.modules['imghdr'] = FakeImghdr()
-# ===== END MONKEY PATCH =====
-
-# Now import everything else
 import logging
 import asyncio
 import requests
@@ -123,6 +95,16 @@ logger.info(f"Notification Group IDs loaded: {NOTIFICATION_GROUPS}")
 
 logger.info(f"Command Admin IDs loaded: {ADMIN_IDS}")
 logger.info(f"Notification Admin IDs loaded: {NOTIFICATION_ADMINS}")
+# ==== OWNER CONFIGURATION ====
+OWNER_IDS_STR = os.environ.get('OWNER_IDS', '[]')
+try:
+    OWNER_IDS = json.loads(OWNER_IDS_STR)
+    # Ensure it's a list of integers
+    OWNER_IDS = [int(owner_id) for owner_id in OWNER_IDS]
+    logger.info(f"👑 Owner IDs loaded: {OWNER_IDS}")
+except (json.JSONDecodeError, ValueError) as e:
+    OWNER_IDS = []
+    logger.error(f"❌ Could not parse OWNER_IDS: {e}")
 
 # ==== FLUTTERWAVE PRODUCTION KEYS ====
 FLUTTERWAVE_SECRET_KEY = os.environ.get('FLUTTERWAVE_SECRET_KEY')
@@ -1491,8 +1473,12 @@ async def back_floor(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 # ===== ADMIN FUNCTIONS =====
 def is_command_admin(user_id):
-    """Check if user is a command admin."""
-    return user_id in ADMIN_IDS
+    """Check if user is a command admin OR an Owner."""
+    return user_id in ADMIN_IDS or user_id in OWNER_IDS
+
+def is_super_admin(user_id):
+    """Check if user is ONE OF the Owners/Super Admins."""
+    return user_id in OWNER_IDS
 
 def is_notification_admin(user_id):
     """Check if user is a notification admin."""
@@ -1612,13 +1598,14 @@ async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 async def admin_report(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Admin command to get order reports (FIXED: Accurate revenue calculation)."""
     user_id = update.message.from_user.id
     
-    if not is_command_admin(user_id):
-        await update.message.reply_text("❌ Access denied. Admin only.")
+    # 🔒 LOCKED: Only Owner
+    if not is_super_admin(user_id):
+        await update.message.reply_text("⛔ Security: Only the Owner can view financial reports.")
         return
     
+    # ... rest of function ...    
     # Database stats
     total_orders_count = get_orders_count() # All time records
     total_revenue = get_total_revenue() # This function is already safe (checks for 'completed')
@@ -1917,8 +1904,9 @@ async def admin_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
         user_id = update.message.from_user.id
         message = update.message.reply_text
     
-    if not is_command_admin(user_id):
-        await message("❌ Admin only command.")
+    # 🔒 LOCKED: Only Owner
+    if not is_super_admin(user_id):
+        await update.message.reply_text("⛔ Security: Only the Owner can pause the shop.")
         return
     
     keyboard = [
@@ -2403,8 +2391,10 @@ async def list_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def db_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Show database statistics (FIXED: Top customers only includes paid orders)."""
-    if not is_command_admin(update.message.from_user.id):
-        await update.message.reply_text("❌ Access denied. Admin only.")
+    user_id = update.message.from_user.id
+    # 🔒 LOCKED: Only Owner
+    if not is_super_admin(user_id):
+        await update.message.reply_text("⛔ Security: Only the Owner can view financial reports.")
         return
     
     try:
@@ -5302,8 +5292,10 @@ async def pending_payments(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def admin_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """List all command and notification admins."""
-    if not is_command_admin(update.message.from_user.id):
-        await update.message.reply_text("❌ Command admin only.")
+    user_id = update.message.from_user.id
+    # 🔒 LOCKED: Only Owner
+    if not is_super_admin(user_id):
+        await update.message.reply_text("⛔ Security: Only the Owner can pause the shop.")
         return
     
     message = "👥 *Admin Configuration*\n\n"
@@ -5329,15 +5321,13 @@ async def admin_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
 # ===== ORDER CONTROL ADMIN COMMANDS =====
 async def pause_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Admin command to pause all new orders."""
-    global ORDERS_PAUSED
-    
     user_id = update.message.from_user.id
     
-    if not is_command_admin(user_id):
-        await update.message.reply_text("❌ Admin only command.")
+    # 🔒 LOCKED: Only Owner
+    if not is_super_admin(user_id):
+        await update.message.reply_text("⛔ Security: Only the Owner can pause the shop.")
         return
-    
+            
     ORDERS_PAUSED = True
     
     # Log which admin paused orders
@@ -5380,8 +5370,9 @@ async def resume_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     user_id = update.message.from_user.id
     
-    if not is_command_admin(user_id):
-        await update.message.reply_text("❌ Admin only command.")
+    # 🔒 LOCKED: Only Owner
+    if not is_super_admin(user_id):
+        await update.message.reply_text("⛔ Security: Only the Owner can pause the shop.")
         return
     
     ORDERS_PAUSED = False
@@ -5752,9 +5743,11 @@ def run_health_server(port=8080):
 
 # Add this function to your bot.py
 async def export_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Export all orders as CSV file."""
-    if not is_command_admin(update.message.from_user.id):
-        await update.message.reply_text("❌ Admin only command.")
+    user_id = update.message.from_user.id
+
+    # 🔒 LOCKED: Only Owner
+    if not is_super_admin(user_id):
+        await update.message.reply_text("⛔ Security: Only the Owner can export customer data.")
         return
     
     await update.message.reply_text("🔄 Creating CSV export...")
