@@ -1605,11 +1605,6 @@ async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardButton("❌ Cancel Order", callback_data=f'admin_update_{order_id}|cancelled')
         ])
     
-    keyboard.append([
-        InlineKeyboardButton("📊 Back to Deliveries", callback_data='admin_deliveries_view'),
-        InlineKeyboardButton("🏠 Admin Home", callback_data='admin_home')
-    ])
-    
     await query.edit_message_text(
         message,
         reply_markup=InlineKeyboardMarkup(keyboard),
@@ -3833,7 +3828,7 @@ async def confirm_cancel_order(update: Update, context: ContextTypes.DEFAULT_TYP
             f"Please try again or contact support.",
             parse_mode='Markdown'
         )
-        
+
 async def show_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Show food menu from bottom button."""
     keyboard = []
