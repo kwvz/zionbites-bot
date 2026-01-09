@@ -743,14 +743,17 @@ def get_all_orders():
         return []
 
 def get_active_orders():
-    """Get all orders that are not delivered or cancelled."""
+    """Get active orders (FIXED: Only PAID orders that are not delivered/cancelled)."""
     try:
         with db_lock:
             conn = get_db_connection()
             cursor = conn.cursor()
+            # ✅ FIX: Added AND payment_status = 'completed'
+            # This ensures unpaid 'pending_payment' orders don't show up in the kitchen/delivery list
             cursor.execute('''
             SELECT * FROM orders 
             WHERE delivery_status NOT IN ('delivered', 'cancelled')
+            AND payment_status = 'completed'
             ORDER BY timestamp DESC
             ''')
             orders = [dict(row) for row in cursor.fetchall()]
@@ -760,7 +763,7 @@ def get_active_orders():
     except sqlite3.Error as e:
         logger.error(f"Database error fetching active orders: {e}")
         return []
-
+    
 # ===== FIXED update_order_status function with payment_reference added =====
 def update_order_status(order_id, field, new_value):
     """Update a specific field for an order."""
@@ -1501,7 +1504,7 @@ def is_admin(user_id):
     return is_command_admin(user_id)
 
 async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Admin callback to view specific order from notification - FIXED CALLBACKS"""
+    """Admin callback to view specific order from notification - FIXED with Headers"""
     query = update.callback_query
     await query.answer()
     
@@ -1513,7 +1516,7 @@ async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not callback_data.startswith('admin_status_'):
         return
     
-    # Extract order_id handling both old and new formats
+    # Extract order_id handling both old and new formats (with pipes)
     data_part = callback_data[13:]
     
     if '|' in data_part:
@@ -1540,6 +1543,7 @@ async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Show order details
     order_id = order.get('order_id')
     timestamp = order.get('timestamp', 'Unknown')
+    payment_status = order.get('payment_status', 'pending')
     
     # Determine location display
     delivery_type = order.get('delivery_type', 'hostel')
@@ -1548,8 +1552,17 @@ async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     else:
         location = order.get('delivery_location', 'Unknown Location')
     
+    # ✅ ADDED VISUAL HEADER FOR SAFETY
+    if payment_status == 'completed':
+        header = "✅ PAID ORDER"
+    elif payment_status == 'cancelled':
+        header = "❌ CANCELLED ORDER"
+    else:
+        header = "⚠️ UNPAID / PENDING PAYMENT"
+
     # Use PLAIN TEXT formatting - no markdown
-    message = f"📋 Order Details for Admin\n\n"
+    message = f"{header}\n"
+    message += f"📋 Order Details for Admin\n\n"
     message += f"🆔 Order ID: {order_id}\n"
     message += f"📅 Order Time: {timestamp}\n"
     message += f"👤 Customer: {order.get('telegram_username', 'N/A')} (ID: {order.get('telegram_user_id')})\n"
@@ -1565,7 +1578,7 @@ async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
         amount = 0.0
     
     message += f"💰 Amount: ₦{amount:,.2f}\n"
-    message += f"💳 Payment Status: {order.get('payment_status', 'unknown').upper()}\n"
+    message += f"💳 Payment Status: {payment_status.upper()}\n"
     message += f"🔄 Delivery Status: {order.get('delivery_status', 'unknown').upper()}\n\n"
     
     if order.get('delivery_start_time'):
@@ -1574,18 +1587,23 @@ async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if order.get('delivery_end_time'):
         message += f"✅ Delivered At: {order.get('delivery_end_time')}\n"
     
-    # UPDATED: Use 'admin_update_' for status buttons so they don't conflict with view
     keyboard = []
     
-    # Status update buttons with distinct pattern
-    keyboard.append([
-        InlineKeyboardButton("🛒 Preparing", callback_data=f'admin_update_{order_id}|preparing'),
-        InlineKeyboardButton("🚚 In Delivery", callback_data=f'admin_update_{order_id}|in_delivery')
-    ])
-    keyboard.append([
-        InlineKeyboardButton("✅ Delivered", callback_data=f'admin_update_{order_id}|delivered'),
-        InlineKeyboardButton("❌ Cancelled", callback_data=f'admin_update_{order_id}|cancelled')
-    ])
+    # Only show action buttons if NOT cancelled
+    if payment_status == 'completed' and order.get('delivery_status') != 'cancelled':
+        keyboard.append([
+            InlineKeyboardButton("🛒 Preparing", callback_data=f'admin_update_{order_id}|preparing'),
+            InlineKeyboardButton("🚚 In Delivery", callback_data=f'admin_update_{order_id}|in_delivery')
+        ])
+        keyboard.append([
+            InlineKeyboardButton("✅ Delivered", callback_data=f'admin_update_{order_id}|delivered'),
+            InlineKeyboardButton("❌ Cancel", callback_data=f'admin_update_{order_id}|cancelled')
+        ])
+    elif payment_status != 'completed':
+        # Limited options for unpaid orders
+        keyboard.append([
+            InlineKeyboardButton("❌ Cancel Order", callback_data=f'admin_update_{order_id}|cancelled')
+        ])
     
     keyboard.append([
         InlineKeyboardButton("📊 Back to Deliveries", callback_data='admin_deliveries_view'),
@@ -1597,33 +1615,49 @@ async def admin_view_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode=None 
     )
-
+    
 async def admin_report(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Admin command to get order reports."""
+    """Admin command to get order reports (FIXED: Accurate revenue calculation)."""
     user_id = update.message.from_user.id
     
     if not is_command_admin(user_id):
         await update.message.reply_text("❌ Access denied. Admin only.")
         return
     
-    total_orders = get_orders_count()
-    total_revenue = get_total_revenue()
+    # Database stats
+    total_orders_count = get_orders_count() # All time records
+    total_revenue = get_total_revenue() # This function is already safe (checks for 'completed')
+    
+    # Active orders (Safe: get_active_orders already filters out delivered/cancelled)
     active_orders = len(get_active_orders())
+    
+    # Today's stats need manual filtering
     today_orders = get_todays_orders()
     
-    report = "📊 ZIONBITES ADMIN REPORT\n\n"
-    report += f"📅 Date: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
-    report += f"📦 Total Orders: {total_orders}\n"
-    report += f"💰 Total Revenue: ₦{total_revenue:,.2f}\n"
-    report += f"🚚 Active Deliveries: {active_orders}\n"
-    report += f"💰 Delivery Fee per Order: ₦{DELIVERY_FEE:,}\n\n"
+    # ✅ FIX: Calculate today's revenue strictly from COMPLETED payments
+    today_revenue = 0
+    today_paid_count = 0
     
     if today_orders:
-        today_revenue = sum(order['total_amount'] for order in today_orders)
-        report += f"📈 Today's Stats ({datetime.now().strftime('%Y-%m-%d')}):\n"
-        report += f"• Orders: {len(today_orders)}\n"
-        report += f"• Revenue: ₦{today_revenue:,.2f}\n\n"
+        for order in today_orders:
+            if order.get('payment_status') == 'completed':
+                today_revenue += order.get('total_amount', 0)
+                today_paid_count += 1
+
+    report = "📊 ZIONBITES ADMIN REPORT\n\n"
+    report += f"📅 Date: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+    report += f"📦 Total Records: {total_orders_count}\n"
+    report += f"💰 Total Revenue (Verified): ₦{total_revenue:,.2f}\n"
+    report += f"🚚 Active Deliveries: {active_orders}\n"
+    report += f"💰 Delivery Fee: ₦{DELIVERY_FEE:,}\n\n"
     
+    if today_orders:
+        report += f"📈 Today's Performance ({datetime.now().strftime('%Y-%m-%d')}):\n"
+        report += f"• Attempted Orders: {len(today_orders)}\n"
+        report += f"• ✅ Paid & Valid: {today_paid_count}\n"
+        report += f"• 💰 Today's Revenue: ₦{today_revenue:,.2f}\n\n"
+    
+    # Status Breakdown
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
@@ -1635,7 +1669,7 @@ async def admin_report(update: Update, context: ContextTypes.DEFAULT_TYPE):
         status_counts = cursor.fetchall()
         conn.close()
         
-        report += "Delivery Status Summary:\n"
+        report += "Order Status Breakdown:\n"
         for status, count in status_counts:
             status_display = DELIVERY_STATUSES.get(status, status)
             report += f"• {status_display}: {count}\n"
@@ -1645,9 +1679,7 @@ async def admin_report(update: Update, context: ContextTypes.DEFAULT_TYPE):
     report += f"\nAdmin Commands:\n"
     report += "/deliveries - View active deliveries\n"
     report += "/update_status - Update delivery status\n"
-    report += "/order_status <order_id> - Check specific order\n"
-    report += "/list_orders - List all order IDs\n"
-    report += "/db_stats - Database statistics\n"
+    report += "/db_stats - Top customers (Paid)\n"
     
     await update.message.reply_text(
         report,
@@ -1721,14 +1753,41 @@ async def admin_update_status(update: Update, context: ContextTypes.DEFAULT_TYPE
     await process_order_status_update(update, context, order_id)
 
 async def process_order_status_update(update: Update, context: ContextTypes.DEFAULT_TYPE, search_term):
-    """Process order status update - USING PLAIN TEXT TO AVOID FORMATTING ISSUES"""
+    """Process order status update with PAYMENT SAFETY CHECK."""
     order = search_order(search_term)
     
     if not order:
-        # ... (keep search logic the same)
+        await update.message.reply_text(f"❌ Order `{search_term}` not found.")
         return
     
     order_id = order.get('order_id')
+    payment_status = order.get('payment_status', 'pending')
+    
+    # ==============================================================================
+    # ✅ CRITICAL SAFETY CHECK: Prevent updating unpaid orders
+    # ==============================================================================
+    if payment_status != 'completed':
+        # Check if it's already cancelled
+        if order.get('delivery_status') == 'cancelled':
+             await update.message.reply_text(
+                f"⚠️ *Cannot Update: Order is Cancelled*\n\n"
+                f"Order `{order_id}` is already cancelled.",
+                parse_mode='Markdown'
+            )
+             return
+
+        # Show warning for unpaid orders
+        await update.message.reply_text(
+            f"⚠️ *PAYMENT WARNING* ⚠️\n\n"
+            f"Order `{order_id}` is **NOT PAID**.\n"
+            f"Status: `{payment_status.upper()}`\n\n"
+            f"❌ You cannot process a delivery for an unpaid order.\n"
+            f"If the user has paid manually, use /debug to verify.",
+            parse_mode='Markdown'
+        )
+        return
+    # ==============================================================================
+
     current_status_display = DELIVERY_STATUSES.get(
         order.get('delivery_status', 'preparing'), 
         'Unknown'
@@ -2284,7 +2343,7 @@ async def handle_admin_status_update(update: Update, context: ContextTypes.DEFAU
         await query.edit_message_text("❌ System error during update")
 
 async def list_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """List all order IDs for debugging."""
+    """List all order IDs with status indicators (FIXED)."""
     if not is_command_admin(update.message.from_user.id):
         await update.message.reply_text("❌ Access denied. Admin only.")
         return
@@ -2295,28 +2354,60 @@ async def list_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("No orders in system.")
         return
     
-    message = f"📋 *All Orders ({len(orders)})*\n\n"
+    message = f"📋 *All Orders ({len(orders)})*\n"
+    message += "Legend: ✅Paid ⏳Pending ❌Cancelled 🚚Active\n\n"
     
     orders_by_date = {}
     for order in orders:
         order_id = order.get('order_id', '')
-        date_part = order_id.split('-')[1] if '-' in order_id else 'Unknown'
+        # Extract date from ID (assuming format ZION-20251229-...)
+        # If ID format is different, fallback to timestamp
+        try:
+            date_part = order_id.split('-')[1]
+        except:
+            date_part = order.get('timestamp', 'Unknown')[:10]
+            
         if date_part not in orders_by_date:
             orders_by_date[date_part] = []
-        orders_by_date[date_part].append(order_id)
+        orders_by_date[date_part].append(order)
     
-    for date, order_ids in sorted(orders_by_date.items(), reverse=True):
-        message += f"📅 *{date}:* {len(order_ids)} orders\n"
-        for order_id in order_ids[:5]:
-            message += f"• `{order_id}`\n"
-        if len(order_ids) > 5:
-            message += f"  ... and {len(order_ids) - 5} more\n"
+    # Sort dates new to old
+    for date, day_orders in sorted(orders_by_date.items(), reverse=True):
+        message += f"📅 *{date}* ({len(day_orders)})\n"
+        
+        # Show first 10 orders per day to avoid hitting message limit
+        for order in day_orders[:10]:
+            pid = order.get('order_id', 'N/A')
+            p_status = order.get('payment_status', 'pending')
+            d_status = order.get('delivery_status', 'preparing')
+            
+            # Determine Icon
+            if p_status == 'completed':
+                if d_status == 'delivered':
+                    icon = "✅"
+                elif d_status in ['preparing', 'in_delivery']:
+                    icon = "🚚"
+                elif d_status == 'cancelled':
+                    icon = "❌"
+                else:
+                    icon = "✅"
+            elif p_status == 'failed':
+                icon = "❌"
+            elif p_status == 'cancelled':
+                icon = "🚫"
+            else:
+                icon = "⏳" # Pending payment
+            
+            message += f"{icon} `{pid}`\n"
+            
+        if len(day_orders) > 10:
+            message += f"  ... and {len(day_orders) - 10} more\n"
         message += "\n"
     
     await update.message.reply_text(message, parse_mode='Markdown')
 
 async def db_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Show database statistics."""
+    """Show database statistics (FIXED: Top customers only includes paid orders)."""
     if not is_command_admin(update.message.from_user.id):
         await update.message.reply_text("❌ Access denied. Admin only.")
         return
@@ -2349,9 +2440,11 @@ async def db_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ''')
             status_counts = cursor.fetchall()
             
+            # ✅ FIX: Added WHERE clause to filter only completed payments
             cursor.execute('''
             SELECT telegram_user_id, telegram_username, COUNT(*) as order_count, SUM(total_amount) as total_spent
             FROM orders 
+            WHERE payment_status = 'completed' 
             GROUP BY telegram_user_id 
             ORDER BY total_spent DESC 
             LIMIT 5
@@ -2369,11 +2462,11 @@ async def db_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
             conn.close()
             
             message = "📊 DATABASE STATISTICS\n\n"
-            message += f"📦 Total Orders: {total_orders}\n"
-            message += f"📅 Today's Orders: {today_orders}\n"
+            message += f"📦 Total Order Records: {total_orders}\n"
+            message += f"📅 Today's Records: {today_orders}\n"
             message += f"👥 Unique Customers: {unique_customers}\n"
-            message += f"💰 Total Revenue: ₦{total_revenue:,.2f}\n"
-            message += f"💰 Today's Revenue: ₦{today_revenue:,.2f}\n\n"
+            message += f"💰 Total Revenue (Paid): ₦{total_revenue:,.2f}\n"
+            message += f"💰 Today's Revenue (Paid): ₦{today_revenue:,.2f}\n\n"
             
             message += "Delivery Type Distribution:\n"
             for delivery_type, count in delivery_types:
@@ -2387,12 +2480,15 @@ async def db_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 percentage = (count / total_orders * 100) if total_orders > 0 else 0
                 message += f"• {status_display}: {count} ({percentage:.1f}%)\n"
             
-            message += "\n🏆 Top Customers (by spending):\n"
-            for i, customer in enumerate(top_customers, 1):
-                username = customer['telegram_username'] or f"User {customer['telegram_user_id']}"
-                message += f"{i}. {username}\n"
-                message += f"   📦 Orders: {customer['order_count']}\n"
-                message += f"   💰 Total: ₦{customer['total_spent']:,.2f}\n"
+            message += "\n🏆 Top Customers (by ACTUAL spending):\n"
+            if not top_customers:
+                message += "No paid orders yet.\n"
+            else:
+                for i, customer in enumerate(top_customers, 1):
+                    username = customer['telegram_username'] or f"User {customer['telegram_user_id']}"
+                    message += f"{i}. {username}\n"
+                    message += f"   📦 Paid Orders: {customer['order_count']}\n"
+                    message += f"   💰 Total Spent: ₦{customer['total_spent']:,.2f}\n"
             
             message += f"\n📁 Database File: {DB_FILE}"
             
