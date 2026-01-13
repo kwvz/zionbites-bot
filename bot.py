@@ -3595,89 +3595,6 @@ async def handle_payment_callback(update: Update, context: ContextTypes.DEFAULT_
         )
 
 async def generate_new_payment_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Generate a fresh payment link for an existing order."""
-    query = update.callback_query
-    await query.answer()
-    
-    callback_data = query.data
-    
-    if not callback_data.startswith('new_payment_'):
-        await query.edit_message_text("❌ Invalid request.")
-        return
-    
-    order_id = callback_data[12:]  # Remove 'new_payment_'
-    order = get_order_by_id(order_id)
-    
-    if not order:
-        await query.edit_message_text(
-            f"❌ *Order Not Found*\n\nOrder ID `{order_id}` not found.",
-            parse_mode='Markdown'
-        )
-        return
-    
-    # Check if payment already completed
-    if order.get('payment_status') == 'completed':
-        await query.edit_message_text(
-            f"✅ *Payment Already Completed*\n\n"
-            f"Order `{order_id}` has already been paid.\n\n"
-            f"Check your orders in 'My Orders' section.",
-            parse_mode='Markdown'
-        )
-        return
-    
-    # Generate new transaction reference
-    new_tx_ref = f"ZION-{uuid.uuid4().hex[:8].upper()}"
-    
-    # Update order with new payment reference
-    update_order_status(order_id, 'payment_reference', new_tx_ref)
-    
-    # Prepare metadata
-    metadata = {
-        "order_id": order_id,
-        "telegram_user": order.get('telegram_username') or str(order.get('telegram_user_id')),
-        "food_items": order.get('food_items', ''),
-        "food_total": float(order.get('total_food_amount', 0)),
-        "delivery_fee": float(order.get('delivery_fee', DELIVERY_FEE)),
-        "total_amount": float(order.get('total_amount', 0)),
-        "location": f"{order.get('delivery_hall', '')} {order.get('room_code', '')}" if order.get('delivery_type') == 'hostel' else order.get('delivery_location', ''),
-        "delivery_type": order.get('delivery_type', 'hostel')
-    }
-    
-    # Create fresh payment link WITH EXPIRY
-    payment_url = create_flutterwave_payment(
-        email=order.get('customer_email', ''),
-        amount=float(order.get('total_amount', 0)),
-        tx_ref=new_tx_ref,
-        metadata=metadata
-    )
-    
-    if payment_url:
-        keyboard = [
-            [InlineKeyboardButton(f"💳 Pay ₦{float(order.get('total_amount', 0)):,.0f} Now", url=payment_url)],
-            [InlineKeyboardButton("📋 View Order Details", callback_data=f'order_details_{order_id}|pending')],
-            [InlineKeyboardButton("🔄 Generate Another Link", callback_data=f'new_payment_{order_id}')]
-        ]
-        
-        message = (
-            f"🔄 *New Payment Link Generated!*\n\n"
-            f"📋 *Order ID:* `{order_id}`\n"
-            f"📋 *New Payment Ref:* `{new_tx_ref}`\n"
-            f"💰 *Amount:* ₦{float(order.get('total_amount', 0)):,.2f}\n\n"
-            f"💳 *Fresh payment link created!*\n\n"
-            f"⏰ *This link is valid for 30 minutes.*\n"
-            f"Complete your payment now.\n\n"
-            f"*Click the button below to pay:*"
-        )
-    else:
-        keyboard = [
-            [InlineKeyboardButton("🔄 Try Again", callback_data=f'new_payment_{order_id}')],
-            [InlineKeyboardButton("📋 View Order Details", callback_data=f'order_details_{order_id}|pending')],
-            [InlineKeyboardButton("📞 Contact Support", url='https://t.me/Zionbites_bot')]
-        ]
-        
-        message = (
-            f"❌ *Failed to Generate Payment Link*\n\n"
-async def generate_new_payment_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Generate a fresh payment link for an existing order (FIXED: Matches handle_email logic)."""
     query = update.callback_query
     await query.answer()
@@ -6098,5 +6015,6 @@ if __name__ == '__main__':
         print(f"❌ Fatal error: {e}")
         traceback.print_exc()
         sys.exit(1)
+
 
 
