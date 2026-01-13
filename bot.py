@@ -4410,7 +4410,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "✅ Branded insulated delivery bags for temperature control\n"
             "✅ Vendor-sealed containers only – riders cannot open packages\n"
             "✅ Daily sanitization of all delivery equipment\n"
-            "✅ Approved vendors only (University Cafeteria & Alumni Kitchen)\n"
+            "✅ Approved vendor only (Alumni Kitchen)\n"
             "✅ Zero tolerance for prohibited items policy\n\n"
             "Your safety is our priority! 🦁",
             parse_mode='Markdown',
@@ -6049,6 +6049,7 @@ if __name__ == '__main__':
         print(f"❌ Fatal error: {e}")
         traceback.print_exc()
         sys.exit(1)
+
 
 
 
