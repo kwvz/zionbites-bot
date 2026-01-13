@@ -3601,10 +3601,15 @@ async def generate_new_payment_link(update: Update, context: ContextTypes.DEFAUL
     
     callback_data = query.data
     
-    if not callback_data.startswith('new_payment_'):
+# Handle both prefixes
+    if callback_data.startswith('new_payment_'):
+        order_id = callback_data[12:]
+    elif callback_data.startswith('retry_payment_'):
+        order_id = callback_data[14:]
+    else:
         await query.edit_message_text("❌ Invalid request.")
         return
-    
+        
     order_id = callback_data[12:]  # Remove 'new_payment_'
     order = get_order_by_id(order_id)
     
@@ -4861,6 +4866,33 @@ async def check_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
             parse_mode='Markdown'
         )
 
+async def check_specific_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle checking status for a specific order from the list."""
+    query = update.callback_query
+    await query.answer()
+    
+    # Extract Order ID from callback "check_specific_ORDERID"
+    callback_data = query.data
+    order_id = callback_data.replace('check_specific_', '')
+    
+    # Fetch order from DB
+    order = get_order_by_id(order_id)
+    
+    if not order:
+        await query.edit_message_text("❌ Order not found.")
+        return
+        
+    # Load necessary data into user_data so the original check_status works
+    context.user_data['tx_ref'] = order.get('payment_reference')
+    context.user_data['order_id'] = order_id
+    
+    # OPTIONAL: Re-load items into cart for display purposes if check succeeds
+    # (This logic mimics what happens in check_status)
+    # But for now, let's just call the check.
+    
+    # Call the original check function
+    await check_status(update, context)
+
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle /help command."""
     help_text = (
@@ -5911,6 +5943,8 @@ def main():
     application.add_handler(CallbackQueryHandler(all_orders, pattern='^all_orders$'))
     application.add_handler(CallbackQueryHandler(order_details, pattern='^order_details_'))
     application.add_handler(CallbackQueryHandler(order_details, pattern='^payment_details_'))
+    application.add_handler(CallbackQueryHandler(check_specific_status, pattern='^check_specific_'))
+    application.add_handler(CallbackQueryHandler(generate_new_payment_link, pattern='^retry_payment_'))
     application.add_handler(CallbackQueryHandler(reorder_similar, pattern='^reorder_'))
     application.add_handler(CallbackQueryHandler(pending_payments, pattern='^pending_payments$'))
     application.add_handler(CallbackQueryHandler(leave_feedback, pattern='^feedback_'))
@@ -6016,6 +6050,7 @@ if __name__ == '__main__':
         print(f"❌ Fatal error: {e}")
         traceback.print_exc()
         sys.exit(1)
+
 
 
 
