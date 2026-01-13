@@ -3677,6 +3677,117 @@ async def generate_new_payment_link(update: Update, context: ContextTypes.DEFAUL
         
         message = (
             f"❌ *Failed to Generate Payment Link*\n\n"
+async def generate_new_payment_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Generate a fresh payment link for an existing order (FIXED: Matches handle_email logic)."""
+    query = update.callback_query
+    await query.answer()
+    
+    callback_data = query.data
+    
+    if not callback_data.startswith('new_payment_'):
+        await query.edit_message_text("❌ Invalid request.")
+        return
+    
+    order_id = callback_data[12:]  # Remove 'new_payment_'
+    order = get_order_by_id(order_id)
+    
+    if not order:
+        await query.edit_message_text(
+            f"❌ *Order Not Found*\n\nOrder ID `{order_id}` not found.",
+            parse_mode='Markdown'
+        )
+        return
+    
+    # Check if payment already completed
+    if order.get('payment_status') == 'completed':
+        await query.edit_message_text(
+            f"✅ *Payment Already Completed*\n\n"
+            f"Order `{order_id}` has already been paid.\n\n"
+            f"Check your orders in 'My Orders' section.",
+            parse_mode='Markdown'
+        )
+        return
+    
+    # Generate new transaction reference
+    new_tx_ref = f"ZION-{uuid.uuid4().hex[:8].upper()}"
+    
+    # Update order with new payment reference
+    update_order_status(order_id, 'payment_reference', new_tx_ref)
+    
+    # ===== DATA PREPARATION & CLEANING (MATCHING handle_email) =====
+    
+    def clean_metadata_value(value):
+        """Remove problematic characters from metadata values."""
+        if value is None:
+            return ""
+        # Remove emojis, special characters, and keep only ASCII
+        cleaned = ''.join(char for char in str(value) if ord(char) < 128)
+        # Truncate if too long (Flutterwave limits)
+        if len(cleaned) > 100:
+            cleaned = cleaned[:97] + "..."
+        return cleaned
+
+    # 1. Prepare Location String (Same format as handle_email)
+    delivery_type = order.get('delivery_type', 'hostel')
+    if delivery_type == 'hostel':
+        hall = order.get('delivery_hall', '')
+        room_code = order.get('room_code', '')
+        location_raw = f"{hall} Hall, Room {room_code}"
+    else:
+        location_raw = order.get('delivery_location', '')
+
+    cleaned_location = clean_metadata_value(location_raw)
+    
+    # 2. Prepare Food Items
+    food_items_raw = order.get('food_items', '')
+    cleaned_food_items = clean_metadata_value(food_items_raw)
+
+    # 3. Prepare Metadata
+    metadata = {
+        "order_id": order_id,
+        "telegram_user": order.get('telegram_username') or str(order.get('telegram_user_id')),
+        "food_items": cleaned_food_items,
+        "food_total": float(order.get('total_food_amount', 0)),
+        "delivery_fee": float(order.get('delivery_fee', DELIVERY_FEE)),
+        "total_amount": float(order.get('total_amount', 0)),
+        "location": cleaned_location,
+        "delivery_type": delivery_type
+    }
+    
+    # Create fresh payment link
+    payment_url = create_flutterwave_payment(
+        email=order.get('customer_email', ''),
+        amount=float(order.get('total_amount', 0)),
+        tx_ref=new_tx_ref,
+        metadata=metadata
+    )
+    
+    if payment_url:
+        keyboard = [
+            [InlineKeyboardButton(f"💳 Pay ₦{float(order.get('total_amount', 0)):,.0f} Now", url=payment_url)],
+            [InlineKeyboardButton("📋 View Order Details", callback_data=f'order_details_{order_id}|pending')],
+            [InlineKeyboardButton("🔄 Generate Another Link", callback_data=f'new_payment_{order_id}')]
+        ]
+        
+        message = (
+            f"🔄 *New Payment Link Generated!*\n\n"
+            f"📋 *Order ID:* `{order_id}`\n"
+            f"📋 *New Payment Ref:* `{new_tx_ref}`\n"
+            f"💰 *Amount:* ₦{float(order.get('total_amount', 0)):,.2f}\n\n"
+            f"💳 *Fresh payment link created!*\n\n"
+            f"⏰ *This link is valid for 30 minutes.*\n"
+            f"Complete your payment now.\n\n"
+            f"*Click the button below to pay:*"
+        )
+    else:
+        keyboard = [
+            [InlineKeyboardButton("🔄 Try Again", callback_data=f'new_payment_{order_id}')],
+            [InlineKeyboardButton("📋 View Order Details", callback_data=f'order_details_{order_id}|pending')],
+            [InlineKeyboardButton("📞 Contact Support", url='https://t.me/Zionbites_bot')]
+        ]
+        
+        message = (
+            f"❌ *Failed to Generate Payment Link*\n\n"
             f"📋 *Order ID:* `{order_id}`\n\n"
             f"Could not create a new payment link.\n\n"
             f"*Please try:*\n"
@@ -3691,6 +3802,7 @@ async def generate_new_payment_link(update: Update, context: ContextTypes.DEFAUL
         reply_markup=InlineKeyboardMarkup(keyboard),
         parse_mode='Markdown'
     )
+
 
 async def cancel_order(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle order cancellation request."""
@@ -5986,4 +6098,5 @@ if __name__ == '__main__':
         print(f"❌ Fatal error: {e}")
         traceback.print_exc()
         sys.exit(1)
+
 
