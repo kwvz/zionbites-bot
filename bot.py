@@ -5910,6 +5910,7 @@ def main():
     application.add_handler(CallbackQueryHandler(completed_orders, pattern='^completed_orders$'))
     application.add_handler(CallbackQueryHandler(all_orders, pattern='^all_orders$'))
     application.add_handler(CallbackQueryHandler(order_details, pattern='^order_details_'))
+    application.add_handler(CallbackQueryHandler(order_details, pattern='^payment_details_'))
     application.add_handler(CallbackQueryHandler(reorder_similar, pattern='^reorder_'))
     application.add_handler(CallbackQueryHandler(pending_payments, pattern='^pending_payments$'))
     application.add_handler(CallbackQueryHandler(leave_feedback, pattern='^feedback_'))
@@ -6015,6 +6016,7 @@ if __name__ == '__main__':
         print(f"❌ Fatal error: {e}")
         traceback.print_exc()
         sys.exit(1)
+
 
 
 
