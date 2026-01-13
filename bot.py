@@ -3610,7 +3610,6 @@ async def generate_new_payment_link(update: Update, context: ContextTypes.DEFAUL
         await query.edit_message_text("❌ Invalid request.")
         return
         
-    order_id = callback_data[12:]  # Remove 'new_payment_'
     order = get_order_by_id(order_id)
     
     if not order:
@@ -6050,6 +6049,7 @@ if __name__ == '__main__':
         print(f"❌ Fatal error: {e}")
         traceback.print_exc()
         sys.exit(1)
+
 
 
 
