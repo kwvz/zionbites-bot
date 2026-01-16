@@ -3513,6 +3513,7 @@ async def handle_payment_callback(update: Update, context: ContextTypes.DEFAULT_
             order_data['payment_amount'] = amount
             order_data['payment_method'] = 'Flutterwave'
             order_data['delivery_status'] = 'preparing'
+            order_data['order_status'] = 'confirmed'
         
         # ===== SAVE/UPDATE ORDER =====
         if 'order_data' in locals():
