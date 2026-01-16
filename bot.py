@@ -842,6 +842,10 @@ async def update_delivery_status(context: ContextTypes.DEFAULT_TYPE, order_id, n
     
     success = update_order_status(order_id, 'delivery_status', new_status)
     
+    # ✅ NEW: If moving to preparing/delivery, ensure order is confirmed
+    if success and new_status in ['preparing', 'in_delivery']:
+        update_order_status(order_id, 'order_status', 'confirmed')
+
     if success:
         if new_status == 'in_delivery' and not order.get('delivery_start_time'):
             update_order_status(order_id, 'delivery_start_time', 
@@ -4421,6 +4425,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(
             "📞 *Support*\n\n"
             "🦁 *ZionBites Support*\n\n"
+            "🤖 *Need Help? Chat with us here:*\n"
+            "👉 [Tap to Open Customer Care Bot](https://t.me/zbcustomer_bot)\n\n"
             "📧 Email: therealzionbites@gmail.com\n"
             "📱 WhatsApp: +2348155540514\n"
             "⏰ Hours: 8AM - 10PM Daily\n\n"
@@ -6049,6 +6055,7 @@ if __name__ == '__main__':
         print(f"❌ Fatal error: {e}")
         traceback.print_exc()
         sys.exit(1)
+
 
 
 
